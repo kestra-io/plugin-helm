@@ -43,8 +43,11 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /**
  * Exercises the tasks against the kind cluster created by .github/setup-unit.sh.
@@ -299,6 +302,28 @@ class HelmLifecycleTest {
 
         assertThat(readStored(second, rendered2.getManifest()), containsString("tag: \"from-prod\""));
         assertThat(second.workingDir().path().resolve(".kestra-values.yaml").toFile().exists(), is(false));
+    }
+
+    @Test
+    void userEnvIsRenderedOnce() throws Exception {
+        var env = Property.<Map<String, String>>ofValue(Map.of("GREETING", "hello"));
+        var template = Template.builder()
+            .id(IdUtils.create())
+            .type(Template.class.getName())
+            .releaseName(Property.ofValue("render"))
+            .namespace(Property.ofValue(NAMESPACE))
+            .chart(ChartSource.builder().path(Property.ofValue("hello")).build())
+            .env(env)
+            .beforeCommands(Property.ofValue(List.of("echo \"$GREETING\" > seen.txt")))
+            .outputFiles(Property.ofValue(List.of("seen.txt")))
+            .taskRunner(taskRunner())
+            .build();
+        var runContext = spy(runContextWithChart(template));
+
+        var rendered = template.run(runContext);
+
+        assertThat(readStored(runContext, rendered.getOutputFiles().get("seen.txt")).strip(), is("hello"));
+        verify(runContext, times(1)).render(same(env));
     }
 
     @Test

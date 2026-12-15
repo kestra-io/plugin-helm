@@ -19,6 +19,7 @@ import io.kestra.core.serializers.JacksonMapper;
 import io.kestra.plugin.helm.models.Release;
 import io.kestra.plugin.helm.shared.ChartSource;
 import io.kestra.plugin.helm.shared.HelmArguments;
+import io.kestra.plugin.helm.shared.KubernetesObject;
 import io.kestra.plugin.scripts.exec.AbstractExecScript;
 import io.kestra.plugin.scripts.exec.scripts.models.ScriptOutput;
 import io.kestra.plugin.scripts.runner.docker.Docker;
@@ -82,10 +83,11 @@ public abstract class AbstractHelm extends AbstractExecScript {
         var rOutputFiles = new ArrayList<>(runContext.render(this.getOutputFiles()).asList(String.class));
         rOutputFiles.addAll(outputFiles);
 
-        var rEnv = new HashMap<>(runContext.render(this.getEnv()).asMap(String.class, String.class));
+        var wrapper = this.commands(runContext);
+        var rEnv = new HashMap<>(wrapper.getEnv());
         rEnv.putAll(libEnv);
 
-        return this.commands(runContext)
+        return wrapper
             .withEnv(rEnv)
             .withInterpreter(this.getInterpreter())
             .withBeforeCommands(this.getBeforeCommands())
@@ -135,10 +137,7 @@ public abstract class AbstractHelm extends AbstractExecScript {
     // Refused before any file or container: the lib reads every object's namespace from it, and helm would act on it first.
     protected static String releaseNamespace(RunContext runContext, Property<String> namespace) throws IllegalVariableEvaluationException {
         var rNamespace = runContext.render(namespace).as(String.class).orElse("default");
-        if (rNamespace.isBlank() || "-".equals(rNamespace) || rNamespace.contains("/")) {
-            throw new IllegalArgumentException("The `namespace` property must be a Kubernetes namespace name, such as `web`: not blank, not `-` and with no `/`.");
-        }
-        return rNamespace;
+        return KubernetesObject.requireNamespaceName("`namespace` property", rNamespace);
     }
 
     protected ChartArgs chartArgs(
