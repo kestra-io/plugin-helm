@@ -38,7 +38,8 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @Schema(
     title = "Deploy or update a Helm release",
-    description = "Runs `helm upgrade --install`, so the release is created when absent and updated when present. Registers each Kubernetes object the release manages as an Asset, with the chart and values files as inputs, giving a config-to-cluster lineage graph."
+    description = """
+        Runs `helm upgrade --install`, so the release is created when absent and updated when present. Registers each Kubernetes object the release manages as an Asset, with the chart and values files as inputs, giving a config-to-cluster lineage graph."""
 )
 @Plugin(
     examples = {
