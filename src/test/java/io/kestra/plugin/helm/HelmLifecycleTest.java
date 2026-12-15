@@ -1,5 +1,6 @@
 package io.kestra.plugin.helm;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,11 +18,11 @@ import io.kestra.core.runners.RunContext;
 import io.kestra.core.runners.RunContextFactory;
 import io.kestra.core.utils.IdUtils;
 import io.kestra.core.utils.TestsUtils;
-import io.kestra.plugin.helm.models.ChartSource;
 import io.kestra.plugin.helm.models.DryRunMode;
 import io.kestra.plugin.helm.models.ReleaseResource;
 import io.kestra.plugin.helm.models.ReleaseStatus;
 import io.kestra.plugin.helm.models.WaitStrategy;
+import io.kestra.plugin.helm.shared.ChartSource;
 import io.kestra.plugin.scripts.runner.docker.Docker;
 
 import jakarta.inject.Inject;
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.Timeout;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
@@ -62,6 +64,15 @@ class HelmLifecycleTest {
           name: {{ .Release.Name }}-config
         data:
           message: {{ .Values.message | default "default-message" | quote }}
+        """;
+
+    private static final String TAG_TEMPLATE = """
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: {{ .Release.Name }}-tag
+        data:
+          tag: {{ .Values.image.tag | quote }}
         """;
 
     private static final String BROKEN_TEMPLATE = """
@@ -246,6 +257,101 @@ class HelmLifecycleTest {
         assertThat(rendered.getResources(), hasSize(1));
         assertThat(rendered.getResources().getFirst().kind(), is("ConfigMap"));
         assertThat(rendered.getChartReference(), is("hello"));
+    }
+
+    @Test
+    void inlineValuesWinOverValuesFiles() throws Exception {
+        Template template = Template.builder()
+            .id(IdUtils.create())
+            .type(Template.class.getName())
+            .releaseName(Property.ofValue("render"))
+            .namespace(Property.ofValue(NAMESPACE))
+            .chart(ChartSource.builder().path(Property.ofValue("tags")).build())
+            .valuesFrom(Property.ofValue(List.of("base.yaml", "it's prod.yaml")))
+            .values(Property.ofValue(Map.of("image", Map.of("tag", "1.4"))))
+            .taskRunner(taskRunner())
+            .build();
+        RunContext runContext = runContextWithTagChart(template);
+
+        Template.Output rendered = template.run(runContext);
+
+        assertThat(readStored(runContext, rendered.getManifest()), containsString("tag: \"1.4\""));
+
+        Template withoutInline = Template.builder()
+            .id(IdUtils.create())
+            .type(Template.class.getName())
+            .releaseName(Property.ofValue("render"))
+            .namespace(Property.ofValue(NAMESPACE))
+            .chart(ChartSource.builder().path(Property.ofValue("tags")).build())
+            .valuesFrom(Property.ofValue(List.of("base.yaml", "it's prod.yaml")))
+            .taskRunner(taskRunner())
+            .build();
+        RunContext second = runContextWithTagChart(withoutInline);
+
+        Template.Output rendered2 = withoutInline.run(second);
+
+        assertThat(readStored(second, rendered2.getManifest()), containsString("tag: \"from-prod\""));
+        assertThat(second.workingDir().path().resolve(".kestra-values.yaml").toFile().exists(), is(false));
+    }
+
+    @Test
+    void valuesFileWithQuoteAndUserEnv() throws Exception {
+        String release = "it-" + IdUtils.create().toLowerCase();
+
+        Upgrade upgrade = Upgrade.builder()
+            .id(IdUtils.create())
+            .type(Upgrade.class.getName())
+            .releaseName(Property.ofValue(release))
+            .namespace(Property.ofValue(NAMESPACE))
+            .createNamespace(Property.ofValue(true))
+            .chart(ChartSource.builder().path(Property.ofValue("tags")).build())
+            .valuesFrom(Property.ofValue(List.of("it's prod.yaml")))
+            .env(Property.ofValue(Map.of(
+                "HTTPS_PROXY", "http://proxy:3128",
+                "NO_PROXY", "*",
+                "KESTRA_HELM_VALUES_0", "evil.yaml"
+            )))
+            .beforeCommands(Property.ofValue(List.of("echo \"$HTTPS_PROXY|$KESTRA_HELM_VALUES_0|$KESTRA_HELM_CHART\" > seen.txt")))
+            .outputFiles(Property.ofValue(List.of("seen.txt")))
+            .kubeconfig(Property.ofValue(kubeconfig()))
+            .taskRunner(taskRunner())
+            .build();
+        RunContext runContext = runContextWithTagChart(upgrade);
+
+        Upgrade.Output installed = upgrade.run(runContext);
+
+        assertThat(installed.getStatus(), is("deployed"));
+        assertThat(readStored(runContext, installed.getManifest()), containsString("tag: \"from-prod\""));
+        assertThat(
+            readStored(runContext, installed.getOutputFiles().get("seen.txt")).strip(),
+            is("http://proxy:3128|it's prod.yaml|tags")
+        );
+
+        Uninstall uninstall = Uninstall.builder()
+            .id(IdUtils.create())
+            .type(Uninstall.class.getName())
+            .releaseName(Property.ofValue(release))
+            .namespace(Property.ofValue(NAMESPACE))
+            .kubeconfig(Property.ofValue(kubeconfig()))
+            .taskRunner(taskRunner())
+            .build();
+        uninstall.run(runContextFor(uninstall));
+    }
+
+    private RunContext runContextWithTagChart(Task task) throws Exception {
+        RunContext runContext = runContextFor(task);
+        runContext.workingDir().createFile("tags/Chart.yaml", CHART_YAML.getBytes(StandardCharsets.UTF_8));
+        runContext.workingDir().createFile("tags/templates/configmap.yaml", TAG_TEMPLATE.getBytes(StandardCharsets.UTF_8));
+        runContext.workingDir().createFile("base.yaml", "image:\n  tag: from-base\n".getBytes(StandardCharsets.UTF_8));
+        runContext.workingDir().createFile("it's prod.yaml", "image:\n  tag: from-prod\n".getBytes(StandardCharsets.UTF_8));
+
+        return runContext;
+    }
+
+    private static String readStored(RunContext runContext, URI uri) throws Exception {
+        try (var stream = runContext.storage().getFile(uri)) {
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 
     @Test

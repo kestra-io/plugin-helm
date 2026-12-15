@@ -21,7 +21,7 @@ import io.kestra.core.serializers.JacksonMapper;
 import io.kestra.core.utils.IdUtils;
 import io.kestra.core.utils.TestsUtils;
 import io.kestra.plugin.helm.models.ReleaseStatus;
-import io.kestra.plugin.helm.services.KubeConfigService;
+import io.kestra.plugin.helm.shared.KubeConfigService;
 
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;

@@ -34,8 +34,8 @@ import io.kestra.core.runners.RunContext;
 import io.kestra.plugin.helm.models.Release;
 import io.kestra.plugin.helm.models.ReleaseOutput;
 import io.kestra.plugin.helm.models.ReleaseStatus;
-import io.kestra.plugin.helm.services.KubeConfigService;
 import io.kestra.plugin.helm.services.ReleaseStorageService;
+import io.kestra.plugin.helm.shared.KubeConfigService;
 import io.kestra.plugin.kubernetes.shared.services.ClientService;
 
 import io.swagger.v3.oas.annotations.media.Schema;

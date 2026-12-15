@@ -15,8 +15,9 @@ import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.runners.TaskRunner;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.serializers.JacksonMapper;
-import io.kestra.plugin.helm.models.ChartSource;
 import io.kestra.plugin.helm.models.Release;
+import io.kestra.plugin.helm.shared.ChartSource;
+import io.kestra.plugin.helm.shared.HelmArguments;
 import io.kestra.plugin.scripts.exec.AbstractExecScript;
 import io.kestra.plugin.scripts.exec.scripts.models.ScriptOutput;
 import io.kestra.plugin.scripts.runner.docker.Docker;
@@ -67,10 +68,24 @@ public abstract class AbstractHelm extends AbstractExecScript {
     protected Property<String> containerImage = Property.ofValue(DEFAULT_IMAGE);
 
     protected ScriptOutput execute(RunContext runContext, List<String> commands, List<String> outputFiles) throws Exception {
+        return execute(runContext, commands, outputFiles, Map.of());
+    }
+
+    // withEnv replaces the task's own env, so it is merged here and the lib's variables win over a same-named one.
+    protected ScriptOutput execute(
+        RunContext runContext,
+        List<String> commands,
+        List<String> outputFiles,
+        Map<String, String> libEnv
+    ) throws Exception {
         var rOutputFiles = new ArrayList<>(runContext.render(this.getOutputFiles()).asList(String.class));
         rOutputFiles.addAll(outputFiles);
 
+        var env = new HashMap<>(runContext.render(this.getEnv()).asMap(String.class, String.class));
+        env.putAll(libEnv);
+
         return this.commands(runContext)
+            .withEnv(env)
             .withInterpreter(this.getInterpreter())
             .withBeforeCommands(this.getBeforeCommands())
             .withBeforeCommandsWithOptions(true)
@@ -127,34 +142,29 @@ public abstract class AbstractHelm extends AbstractExecScript {
         }
 
         ChartSource.ResolvedChart resolved = chart.resolve(runContext);
+        var chartArguments = HelmArguments.chart(resolved);
 
-        StringBuilder flags = new StringBuilder();
-        if (resolved.repository() != null) {
-            flags.append(" --repo ").append(quote(resolved.repository()));
-        }
-        if (resolved.version() != null) {
-            flags.append(" --version ").append(quote(resolved.version()));
-        }
+        var references = runContext.render(valuesFrom).asList(String.class);
+        var valuesFiles = new ArrayList<>(references);
 
-        List<String> references = new ArrayList<>();
-        for (String path : runContext.render(valuesFrom).asList(String.class)) {
-            flags.append(" --values ").append(quote(path));
-            references.add(path);
-        }
-
-        Map<String, Object> inline = runContext.render(values).asMap(String.class, Object.class);
+        var inline = runContext.render(values).asMap(String.class, Object.class);
         if (!inline.isEmpty()) {
             runContext.workingDir().createFile(
                 INLINE_VALUES_FILE,
                 JacksonMapper.ofYaml().writeValueAsBytes(inline)
             );
-            flags.append(" --values ").append(INLINE_VALUES_FILE);
+            valuesFiles.add(INLINE_VALUES_FILE);
         }
 
-        return new ChartArgs(resolved.ref(), flags.toString(), resolved.reference(), references);
+        var valuesArguments = HelmArguments.values(valuesFiles);
+
+        var env = new HashMap<>(chartArguments.env());
+        env.putAll(valuesArguments.env());
+
+        return new ChartArgs(chartArguments.text(), valuesArguments.text(), env, resolved.reference(), references);
     }
 
-    protected record ChartArgs(String ref, String flags, String reference, List<String> valuesReferences) {
+    protected record ChartArgs(String chart, String values, Map<String, String> env, String reference, List<String> valuesReferences) {
     }
 
     protected static String quote(String value) {

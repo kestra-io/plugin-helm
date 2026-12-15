@@ -19,8 +19,9 @@
 Single-module plugin. Source packages under `io.kestra.plugin`:
 
 - `helm` — the five tasks and the trigger, plus the `AbstractHelm` / `AbstractHelmRelease` / `AbstractHelmPollingTrigger` bases
-- `helm.models` — chart sourcing, release parsing, task outputs, flag and status enums
-- `helm.services` — manifest parsing, kubeconfig rendering, Asset emission, release Secret decoding
+- `helm.models` — release parsing, task outputs, flag and status enums
+- `helm.services` — Asset emission, resource selection by kind, release Secret decoding
+- `helm.shared` — from the `plugin-helm-lib` dependency (shared with plugin-ee-helm, not in this repo): the Kubernetes object address, manifest parsing, chart sourcing, chart and values arguments, kubeconfig rendering
 
 `AbstractHelm` extends `AbstractExecScript` for container execution (task runner, image, env, `beforeCommands`, `failFast`, and `durable` on Kestra 2.1+) and assembles the helm commands. `AbstractHelmRelease` adds the cluster connection, release identity, and Asset emission. `Template` extends `AbstractHelm` directly because it never contacts a cluster and emits no Assets. `AbstractHelmPollingTrigger` repeats the connection fields for triggers, which cannot extend a `Task`, and builds a fabric8 client instead of a kubeconfig file.
 
@@ -54,7 +55,8 @@ plugin-helm/
 
 - Base the wording on the implemented packages and classes, not on template README text.
 - The plugin targets **Helm 4** and **Kestra 1.3.x**. The default image is `alpine/helm:4.3.0`; a Helm 3 image rejects `--rollback-on-failure` and `--force-replace`. The dev `Dockerfile` is pinned to `kestra/kestra:v1.3.39` because `:latest` now resolves to Kestra 2.x, which fails at runtime against a 1.3.x-compiled plugin.
-- Helm commands are assembled as shell strings, so every user-supplied value must go through `AbstractHelm.quote()`.
+- Helm commands are assembled as shell strings, so every user-supplied value must go through `AbstractHelm.quote()`, except the chart, repository, version and values files: `plugin-helm-lib`'s `HelmArguments` passes those as environment variables (`KESTRA_HELM_CHART`, `KESTRA_HELM_REPO`, `KESTRA_HELM_VERSION`, `KESTRA_HELM_VALUES_<i>`) and the command text only holds `"$VAR"`; `AbstractHelm.execute` merges them over the task's own `env`.
+- Asset ids and types follow plugin-ee-helm's: `helm:` plus the lib's `KubernetesObject.address()`, type `KubernetesObject.type()`, no asset for the release itself (`AssetService`).
 - Command strings are wrapped in `Property.ofValue`, which carries an already-resolved value, so Pebble never evaluates them — use paths relative to the container working directory rather than `{{ workingDir }}` or `{{ outputFiles[...] }}` placeholders.
 - Tests that exercise a task runner must build their run context with `TestsUtils.mockRunContext`, not `runContextFactory.of()`; only the former initialises the context, and without it the Docker runner fails on a null `Optional`.
 - Triggers never run the `helm` CLI: a container per poll is too heavy. `ReleaseTrigger` lists the `sh.helm.release.v1.*` Secrets (`owner=helm`) metadata-only and paged (`listAsPartialObjectMetadata`), and fetches and decodes the full Secret with `ReleaseStorageService` only for releases that fire. A raw `kubeconfig` is loaded on the worker, so `KubeConfigService.requireInlineCredentials` rejects `exec`, `auth-provider`, and file-path fields before it is loaded. Pick the latest revision per release before filtering by status — a failed revision keeps `status=failed` in history after a later one succeeds. Its tests run against fabric8's CRUD mock server (`@EnableKubernetesMockClient(crud = true)`), not kind.

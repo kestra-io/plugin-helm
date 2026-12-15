@@ -12,7 +12,7 @@ import io.kestra.plugin.helm.models.Release;
 import io.kestra.plugin.helm.models.ReleaseOutput;
 import io.kestra.plugin.helm.models.ReleaseResource;
 import io.kestra.plugin.helm.services.AssetService;
-import io.kestra.plugin.helm.services.ManifestService;
+import io.kestra.plugin.helm.services.ResourceService;
 import io.kestra.plugin.scripts.exec.scripts.models.ScriptOutput;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -104,11 +104,12 @@ public class Status extends AbstractHelmRelease implements RunnableTask<Status.O
         Release release = parseRelease(readOutputFile(runContext, scriptOutput, RELEASE_FILE), RELEASE_FILE);
         String manifest = readOutputFile(runContext, scriptOutput, MANIFEST_FILE);
 
-        List<ReleaseResource> resources = ManifestService.parse(
+        var objects = ResourceService.select(
             manifest,
             rNamespace,
             runContext.render(this.resourceKinds).asList(String.class)
         );
+        var resources = ResourceService.outputs(objects, rNamespace);
 
         String releaseName = release.name() != null ? release.name() : rRelease;
         String releaseNamespace = release.namespace() != null ? release.namespace() : rNamespace;
@@ -134,7 +135,7 @@ public class Status extends AbstractHelmRelease implements RunnableTask<Status.O
             release.status(),
             null,
             null,
-            resources,
+            objects,
             false
         ));
 

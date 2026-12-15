@@ -8,11 +8,10 @@ import java.util.List;
 import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContext;
-import io.kestra.core.serializers.JacksonMapper;
 import io.kestra.plugin.helm.models.AssetFailureBehavior;
 import io.kestra.plugin.helm.services.AssetService;
-import io.kestra.plugin.helm.services.KubeConfigService;
-import io.kestra.plugin.helm.services.ManifestService;
+import io.kestra.plugin.helm.services.ResourceService;
+import io.kestra.plugin.helm.shared.KubeConfigService;
 import io.kestra.plugin.kubernetes.shared.models.Connection;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -100,11 +99,11 @@ public abstract class AbstractHelmRelease extends AbstractHelm {
 
     @Schema(
         title = "Resource kinds to register as Assets",
-        description = "Narrows which kinds from the rendered manifest become `KubernetesResource` Assets. Defaults to the common workload, networking, config, and storage kinds."
+        description = "Narrows which kinds from the rendered manifest become Assets. Defaults to the common workload, networking, config, and storage kinds."
     )
     @Builder.Default
     @PluginProperty(group = "advanced")
-    protected Property<List<String>> resourceKinds = Property.ofValue(ManifestService.DEFAULT_RESOURCE_KINDS);
+    protected Property<List<String>> resourceKinds = Property.ofValue(ResourceService.DEFAULT_RESOURCE_KINDS);
 
     @Schema(
         title = "Behaviour when Asset emission fails",
@@ -117,12 +116,7 @@ public abstract class AbstractHelmRelease extends AbstractHelm {
     protected String kubeArgs(RunContext runContext) throws Exception {
         KubeConfigService.ClusterAccess access = clusterAccess(runContext);
 
-        String content = access.kubeconfig();
-        if (content == null && access.connectionConfig() != null) {
-            content = JacksonMapper.ofYaml().writeValueAsString(
-                KubeConfigService.toKubeConfig(access.connectionConfig(), runContext.render(this.namespace).as(String.class).orElse(null))
-            );
-        }
+        String content = KubeConfigService.kubeconfig(access, runContext.render(this.namespace).as(String.class).orElse(null));
 
         StringBuilder args = new StringBuilder();
 

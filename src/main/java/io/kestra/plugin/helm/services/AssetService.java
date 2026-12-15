@@ -4,19 +4,20 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 
 import io.kestra.core.models.assets.Asset;
 import io.kestra.core.models.assets.AssetIdentifier;
 import io.kestra.core.models.assets.Custom;
 import io.kestra.core.runners.AssetEmit;
 import io.kestra.core.runners.RunContext;
+import io.kestra.core.utils.IdUtils;
 import io.kestra.plugin.helm.models.AssetFailureBehavior;
-import io.kestra.plugin.helm.models.ReleaseResource;
+import io.kestra.plugin.helm.shared.KubernetesObject;
 
 public final class AssetService {
-    public static final String RELEASE_TYPE = "io.kestra.plugin.ee.assets.HelmRelease";
-    public static final String RESOURCE_TYPE = "io.kestra.plugin.ee.assets.KubernetesResource";
+    private static final String ID_PREFIX = "helm:";
+    private static final int MAX_ID_LENGTH = 150;
+
     public static final String FILE_TYPE = "io.kestra.plugin.ee.assets.File";
     public static final String CHART_TYPE = "io.kestra.plugin.helm.assets.Chart";
 
@@ -36,7 +37,7 @@ public final class AssetService {
         String status,
         String chartReference,
         List<String> valuesReferences,
-        List<ReleaseResource> resources,
+        List<KubernetesObject> resources,
         boolean deleted
     ) {
     }
@@ -45,8 +46,6 @@ public final class AssetService {
         try {
             var emitter = runContext.assets();
             int before = emitter.emitted().size();
-
-            Asset release = releaseAsset(descriptor);
 
             List<AssetIdentifier> inputs = new ArrayList<>();
             if (descriptor.chartReference() != null) {
@@ -58,14 +57,12 @@ public final class AssetService {
                     .forEach(inputs::add);
             }
 
-            emitter.emit(new AssetEmit(inputs, List.of(release)));
-
             List<Asset> resources = descriptor.resources() == null ? List.of() : descriptor.resources().stream()
                 .map(resource -> resourceAsset(descriptor, resource))
                 .toList();
 
             if (!resources.isEmpty()) {
-                emitter.emit(new AssetEmit(List.of(AssetIdentifier.of(release)), resources));
+                emitter.emit(new AssetEmit(inputs, resources));
             }
 
             // emit() is a silent no-op unless assets.enableAuto is set on the task (the flag backs the
@@ -74,7 +71,7 @@ public final class AssetService {
             if (emitter.emitted().size() > before) {
                 runContext.logger().info(
                     "Emitted {} Helm asset(s) for release '{}'",
-                    resources.size() + 1,
+                    resources.size(),
                     descriptor.releaseName()
                 );
             } else {
@@ -93,34 +90,16 @@ public final class AssetService {
         }
     }
 
-    static Asset releaseAsset(Descriptor descriptor) {
-        Map<String, Object> metadata = baseMetadata(descriptor);
-        put(metadata, "valuesSource", descriptor.valuesReferences() == null || descriptor.valuesReferences().isEmpty()
-            ? null
-            : String.join(",", descriptor.valuesReferences()));
-
-        Custom asset = Custom.builder()
-            .id(id(join(descriptor.cluster(), descriptor.namespace(), descriptor.releaseName())))
-            .type(RELEASE_TYPE)
-            .displayName(descriptor.releaseName())
-            .metadata(metadata)
-            .build();
-
-        return descriptor.deleted() ? asset.toDeleted() : asset;
-    }
-
-    static Asset resourceAsset(Descriptor descriptor, ReleaseResource resource) {
-        String namespace = resource.namespace() != null ? resource.namespace() : descriptor.namespace();
-
-        Map<String, Object> metadata = baseMetadata(descriptor);
+    static Asset resourceAsset(Descriptor descriptor, KubernetesObject resource) {
+        var metadata = baseMetadata(descriptor);
         put(metadata, "kind", resource.kind());
         put(metadata, "name", resource.name());
-        put(metadata, "kubernetesNamespace", namespace);
+        put(metadata, "kubernetesNamespace", resource.namespace());
 
-        Custom asset = Custom.builder()
-            .id(id(join(descriptor.cluster(), namespace, resource.kind(), resource.name())))
-            .type(RESOURCE_TYPE)
-            .displayName(resource.kind() + "/" + resource.name())
+        var asset = Custom.builder()
+            .id(resourceId(resource))
+            .type(resource.type())
+            .displayName(resource.displayName())
             .metadata(metadata)
             .build();
 
@@ -129,7 +108,6 @@ public final class AssetService {
 
     private static Map<String, Object> baseMetadata(Descriptor descriptor) {
         Map<String, Object> metadata = new LinkedHashMap<>();
-        put(metadata, "kubernetesNamespace", descriptor.namespace());
         put(metadata, "cluster", descriptor.cluster());
         put(metadata, "region", descriptor.region());
         put(metadata, "environment", descriptor.environment());
@@ -149,26 +127,25 @@ public final class AssetService {
         }
     }
 
-    // Each segment is length-prefixed because the parts are free text: joining "prod:eu" + "web"
-    // and "prod" + "eu:web" on a bare separator yields the same id, so two unrelated releases
-    // would share one catalog entry.
-    private static String join(String... parts) {
-        String joined = Stream.of(parts)
-            .filter(part -> part != null && !part.isBlank())
-            .map(part -> part.length() + "." + part)
-            .reduce((left, right) -> left + ":" + right)
-            .orElse("");
+    // Core's Asset.normalizeId on 2.1: a hash of the whole id replaces the tail, so two long ids that differ past the cut stay distinct. The id is ASCII here, so no surrogate pair can be cut.
+    private static String resourceId(KubernetesObject resource) {
+        var id = sanitize(ID_PREFIX + resource.address());
+        if (id.length() <= MAX_ID_LENGTH) {
+            return id;
+        }
 
-        return joined.isEmpty() ? "unknown" : joined;
+        var hash = IdUtils.from(id);
+        return id.substring(0, MAX_ID_LENGTH - hash.length() - 1) + ":" + hash;
     }
 
     static String id(String raw) {
-        String sanitized = raw.replaceAll("[^a-zA-Z0-9._:-]", "-");
+        var sanitized = sanitize(raw);
+        return sanitized.length() > MAX_ID_LENGTH ? sanitized.substring(0, MAX_ID_LENGTH) : sanitized;
+    }
 
-        if (!sanitized.isEmpty() && !Character.isLetterOrDigit(sanitized.charAt(0))) {
-            sanitized = "x" + sanitized;
-        }
+    private static String sanitize(String raw) {
+        var sanitized = raw.replaceAll("[^a-zA-Z0-9._:-]", "-");
 
-        return sanitized.length() > 150 ? sanitized.substring(0, 150) : sanitized;
+        return !sanitized.isEmpty() && !Character.isLetterOrDigit(sanitized.charAt(0)) ? "x" + sanitized : sanitized;
     }
 }

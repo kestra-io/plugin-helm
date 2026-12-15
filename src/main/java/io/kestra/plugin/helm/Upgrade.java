@@ -14,14 +14,14 @@ import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
-import io.kestra.plugin.helm.models.ChartSource;
 import io.kestra.plugin.helm.models.DryRunMode;
 import io.kestra.plugin.helm.models.Release;
 import io.kestra.plugin.helm.models.ReleaseOutput;
 import io.kestra.plugin.helm.models.ReleaseResource;
 import io.kestra.plugin.helm.models.WaitStrategy;
 import io.kestra.plugin.helm.services.AssetService;
-import io.kestra.plugin.helm.services.ManifestService;
+import io.kestra.plugin.helm.services.ResourceService;
+import io.kestra.plugin.helm.shared.ChartSource;
 import io.kestra.plugin.scripts.exec.scripts.models.ScriptOutput;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -234,7 +234,7 @@ public class Upgrade extends AbstractHelmRelease implements RunnableTask<Upgrade
         StringBuilder flags = new StringBuilder();
         flags.append(" --namespace ").append(quote(rNamespace));
         flags.append(kubeArgs);
-        flags.append(chartArgs.flags());
+        flags.append(chartArgs.values());
 
         if (runContext.render(this.install).as(Boolean.class).orElse(true)) {
             flags.append(" --install");
@@ -267,7 +267,7 @@ public class Upgrade extends AbstractHelmRelease implements RunnableTask<Upgrade
         List<String> outputFiles = new ArrayList<>();
 
         commands.add(
-            "helm upgrade " + quote(rRelease) + " " + quote(chartArgs.ref()) + flags
+            "helm upgrade " + quote(rRelease) + " " + chartArgs.chart() + flags
                 + " --output json > " + outputFile(RELEASE_FILE)
         );
         outputFiles.add(RELEASE_FILE);
@@ -282,7 +282,7 @@ public class Upgrade extends AbstractHelmRelease implements RunnableTask<Upgrade
             outputFiles.add(MANIFEST_FILE);
         }
 
-        ScriptOutput scriptOutput = execute(runContext, commands, outputFiles);
+        ScriptOutput scriptOutput = execute(runContext, commands, outputFiles, chartArgs.env());
 
         Release release = parseRelease(readOutputFile(runContext, scriptOutput, RELEASE_FILE), RELEASE_FILE);
 
@@ -297,11 +297,12 @@ public class Upgrade extends AbstractHelmRelease implements RunnableTask<Upgrade
             )
             : scriptOutput.getOutputFiles().get(MANIFEST_FILE);
 
-        List<ReleaseResource> resources = ManifestService.parse(
+        var objects = ResourceService.select(
             manifest,
             rNamespace,
             runContext.render(this.resourceKinds).asList(String.class)
         );
+        var resources = ResourceService.outputs(objects, rNamespace);
 
         String releaseName = release.name() != null ? release.name() : rRelease;
         String releaseNamespace = release.namespace() != null ? release.namespace() : rNamespace;
@@ -335,7 +336,7 @@ public class Upgrade extends AbstractHelmRelease implements RunnableTask<Upgrade
                 release.status(),
                 chartArgs.reference(),
                 chartArgs.valuesReferences(),
-                resources,
+                objects,
                 false
             ));
         }
