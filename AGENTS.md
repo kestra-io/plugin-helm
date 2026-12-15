@@ -9,7 +9,7 @@
 ## Why
 
 - What user problem does this solve? Teams deploying Kubernetes applications from Helm charts otherwise shell out to `helm upgrade` from a `Shell` or `PodCreate` task, which gives no rollback primitive, no dry-run diff, and no record of what is running where once the execution ends.
-- Why would a team adopt this plugin in a workflow? The deploy becomes one step in a broader flow — build the image, run migrations, deploy the chart, smoke-test, notify — instead of an opaque command, and on the Enterprise Edition each release and its cluster resources are registered as Assets.
+- Why would a team adopt this plugin in a workflow? The deploy becomes one step in a broader flow — build the image, run migrations, deploy the chart, smoke-test, notify — instead of an opaque command, and on the Enterprise Edition each Kubernetes object the release manages is registered as an Asset.
 - What operational/business outcome does it enable? A queryable deployment inventory, lineage from the values file in Git to the running Deployment, and a safe promotion path where `Template` or a server-side dry run renders the change for review before `Upgrade` applies it.
 
 ## How

@@ -99,7 +99,8 @@ public abstract class AbstractHelmRelease extends AbstractHelm {
 
     @Schema(
         title = "Resource kinds to register as Assets",
-        description = "Narrows which kinds from the rendered manifest become Assets. Defaults to the common workload, networking, config, and storage kinds."
+        description = """
+            Narrows which kinds from the rendered manifest become Assets. Defaults to the common workload, networking, config, and storage kinds."""
     )
     @Builder.Default
     @PluginProperty(group = "advanced")

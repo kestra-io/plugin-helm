@@ -28,7 +28,7 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @Schema(
     title = "Read the state of a Helm release",
-    description = "Runs `helm status` and `helm get manifest` to report the current revision, status, and managed resources of a release without changing anything on the cluster. Registers the release and its resources as Assets."
+    description = "Runs `helm status` and `helm get manifest` to report the current revision, status, and managed resources of a release without changing anything on the cluster. Registers each Kubernetes object the release manages as an Asset."
 )
 @Plugin(
     examples = {

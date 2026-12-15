@@ -2,8 +2,8 @@ Deploy and manage Kubernetes applications from Helm charts.
 
 This plugin wraps the `helm` CLI as orchestrated tasks, so a deployment becomes one step in a
 broader workflow — build an image, run migrations, deploy the chart, smoke-test, notify — rather
-than an opaque shell-out. On the Enterprise Edition each deployed release and the cluster
-resources it manages are also registered as Assets, turning a fire-and-forget `helm upgrade` into
+than an opaque shell-out. On the Enterprise Edition each Kubernetes object a deployed
+release manages is also registered as an Asset, turning a fire-and-forget `helm upgrade` into
 a queryable deployment record.
 
 A `ReleaseTrigger` closes the loop the other way: it watches releases on a cluster and starts a flow
