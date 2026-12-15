@@ -158,7 +158,7 @@ public class Rollback extends AbstractHelmRelease implements RunnableTask<Rollba
     public Output run(RunContext runContext) throws Exception {
         String rRelease = runContext.render(this.releaseName).as(String.class)
             .orElseThrow(() -> new IllegalArgumentException("`releaseName` is required."));
-        String rNamespace = runContext.render(this.namespace).as(String.class).orElse("default");
+        var rNamespace = releaseNamespace(runContext, this.namespace);
         Integer rRevision = runContext.render(this.revision).as(Integer.class).orElse(null);
         DryRunMode rDryRun = runContext.render(this.dryRun).as(DryRunMode.class).orElse(DryRunMode.NONE);
 

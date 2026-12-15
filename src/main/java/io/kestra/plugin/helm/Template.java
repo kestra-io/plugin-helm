@@ -133,7 +133,7 @@ public class Template extends AbstractHelm implements RunnableTask<Template.Outp
     public Output run(RunContext runContext) throws Exception {
         String rRelease = runContext.render(this.releaseName).as(String.class)
             .orElseThrow(() -> new IllegalArgumentException("`releaseName` is required."));
-        String rNamespace = runContext.render(this.namespace).as(String.class).orElse("default");
+        var rNamespace = releaseNamespace(runContext, this.namespace);
 
         ChartArgs chartArgs = chartArgs(runContext, this.chart, this.values, this.valuesFrom);
 

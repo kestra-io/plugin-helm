@@ -166,7 +166,9 @@ group is part of the id, so an Istio `Gateway` and a Gateway API `Gateway` of th
 two assets, and the version is not, so an upgrade from `autoscaling/v2beta2` to `autoscaling/v2`
 keeps the id. A cluster-scoped object uses `-` for the namespace
 (`helm:25.rbac.authorization.k8s.io:11.ClusterRole:1.-:6.reader`); the plugin knows 23 built-in
-cluster-scoped kinds. An id longer than 150 characters is shortened the way Kestra core does it.
+cluster-scoped kinds. A custom resource whose definition is cluster-scoped, such as cert-manager's
+`ClusterIssuer`, is not one of them: it gets the release namespace in its id, its display name and
+the `resources` output. An id longer than 150 characters is shortened the way Kestra core does it.
 The asset `type` is the object's `apiVersion` and kind, such as `apps/v1/Deployment`, and the
 display name is `Deployment web/api`. These are `io.kestra.core.models.assets.Custom` assets.
 
@@ -204,8 +206,8 @@ registered.
 **The cluster is metadata, not part of the id.** The same object (same group, kind, namespace and
 name) on two clusters is one asset, and the metadata of the last run, its `cluster` included, is what
 the catalog shows. An `Uninstall` on any cluster marks that shared asset deleted until the next
-`Upgrade`, `Rollback` or `Status` registers it again. Set `cluster` explicitly so that value is a name you chose rather than the API
-server host:
+`Upgrade`, `Rollback` or `Status` registers it again. Set `cluster` explicitly so that value is a
+name you chose rather than the API server host:
 
 ```yaml
 - id: deploy_eu

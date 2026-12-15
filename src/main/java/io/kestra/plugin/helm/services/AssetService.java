@@ -43,16 +43,17 @@ public final class AssetService {
     }
 
     public static void emit(RunContext runContext, Descriptor descriptor, AssetFailureBehavior behavior) throws Exception {
-        if (descriptor.resources().isEmpty()) {
-            runContext.logger().debug(
-                "No Helm asset for release '{}': its manifest has no object of the selected `resourceKinds`",
-                descriptor.releaseName()
-            );
-            return;
-        }
-
         try {
             var emitter = runContext.assets();
+            var objects = descriptor.resources() == null ? List.<KubernetesObject>of() : descriptor.resources();
+            if (objects.isEmpty()) {
+                runContext.logger().info(
+                    "No Helm asset for release '{}': its manifest has no object of the selected `resourceKinds`",
+                    descriptor.releaseName()
+                );
+                return;
+            }
+
             var before = emitter.emitted().size();
 
             var inputs = new ArrayList<AssetIdentifier>();
@@ -65,7 +66,7 @@ public final class AssetService {
                     .forEach(inputs::add);
             }
 
-            var resources = descriptor.resources().stream()
+            var resources = objects.stream()
                 .map(resource -> resourceAsset(descriptor, resource))
                 .toList();
 

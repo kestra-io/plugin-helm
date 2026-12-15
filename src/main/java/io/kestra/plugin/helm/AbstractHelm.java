@@ -10,6 +10,7 @@ import java.util.Map;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.kestra.core.exceptions.IllegalVariableEvaluationException;
 import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.runners.TaskRunner;
@@ -129,6 +130,15 @@ public abstract class AbstractHelm extends AbstractExecScript {
         }
 
         return JSON.readValue(raw.substring(start), Release.class);
+    }
+
+    // Refused before any file or container: the lib reads every object's namespace from it, and helm would act on it first.
+    protected static String releaseNamespace(RunContext runContext, Property<String> namespace) throws IllegalVariableEvaluationException {
+        var rNamespace = runContext.render(namespace).as(String.class).orElse("default");
+        if (rNamespace.isBlank() || "-".equals(rNamespace) || rNamespace.contains("/")) {
+            throw new IllegalArgumentException("The `namespace` property must be a Kubernetes namespace name, such as `web`: not blank, not `-` and with no `/`.");
+        }
+        return rNamespace;
     }
 
     protected ChartArgs chartArgs(

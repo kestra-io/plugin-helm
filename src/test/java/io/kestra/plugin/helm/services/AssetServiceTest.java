@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -43,6 +44,15 @@ class AssetServiceTest {
 
     private static KubernetesObject deployment() {
         return new KubernetesObject("apps/v1", "Deployment", "web", "nginx");
+    }
+
+    private static final String NOTHING_SELECTED = "No Helm asset for release '{}': its manifest has no object of the selected `resourceKinds`";
+
+    private static AssetService.Descriptor withResources(List<KubernetesObject> resources) {
+        return new AssetService.Descriptor(
+            "prod-eu", null, null, "nginx", "web", 7, "nginx", "15.4.2", null, "deployed",
+            "nginx", List.of(), resources, false
+        );
     }
 
     private static AssetService.Descriptor descriptor(boolean deleted) {
@@ -217,16 +227,41 @@ class AssetServiceTest {
         var runContext = mock(RunContext.class);
         when(runContext.assets()).thenReturn(emitter);
         when(runContext.logger()).thenReturn(logger);
-        var empty = new AssetService.Descriptor(
-            "prod-eu", null, null, "nginx", "web", 7, "nginx", "15.4.2", null, "deployed",
-            "nginx", List.of(), List.of(), false
-        );
 
-        AssetService.emit(runContext, empty, AssetFailureBehavior.WARN);
+        AssetService.emit(runContext, withResources(List.of()), AssetFailureBehavior.WARN);
 
         verify(emitter, never()).emit(any());
-        verify(logger).debug(contains("no object of the selected `resourceKinds`"), eq("nginx"));
-        verify(logger, never()).debug(contains("assets.enableAuto"), any(Object.class));
+        var order = inOrder(runContext, logger);
+        order.verify(runContext).assets();
+        order.verify(logger).info(NOTHING_SELECTED, "nginx");
+        verify(logger, never()).debug(anyString(), any(Object.class));
+    }
+
+    @Test
+    void noSelectedObjectOnAnEditionWithoutAssetsSaysOnlyThatAssetsAreUnsupported() throws Exception {
+        var logger = mock(Logger.class);
+        var runContext = mock(RunContext.class);
+        when(runContext.assets()).thenThrow(new UnsupportedOperationException());
+        when(runContext.logger()).thenReturn(logger);
+
+        AssetService.emit(runContext, withResources(List.of()), AssetFailureBehavior.FAIL);
+
+        verify(logger).debug("Asset emission is not supported in this edition, skipping.");
+        verify(logger, never()).info(anyString(), any(Object.class));
+    }
+
+    @Test
+    void noResourcesAtAllReadAsNone() throws Exception {
+        var emitter = mock(AssetEmitter.class);
+        var logger = mock(Logger.class);
+        var runContext = mock(RunContext.class);
+        when(runContext.assets()).thenReturn(emitter);
+        when(runContext.logger()).thenReturn(logger);
+
+        AssetService.emit(runContext, withResources(null), AssetFailureBehavior.FAIL);
+
+        verify(emitter, never()).emit(any());
+        verify(logger).info(NOTHING_SELECTED, "nginx");
     }
 
     @Test

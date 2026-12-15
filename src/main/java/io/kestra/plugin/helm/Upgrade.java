@@ -222,7 +222,7 @@ public class Upgrade extends AbstractHelmRelease implements RunnableTask<Upgrade
     public Output run(RunContext runContext) throws Exception {
         String rRelease = runContext.render(this.releaseName).as(String.class)
             .orElseThrow(() -> new IllegalArgumentException("`releaseName` is required."));
-        String rNamespace = runContext.render(this.namespace).as(String.class).orElse("default");
+        var rNamespace = releaseNamespace(runContext, this.namespace);
         DryRunMode rDryRun = runContext.render(this.dryRun).as(DryRunMode.class).orElse(DryRunMode.NONE);
 
         ChartArgs chartArgs = chartArgs(runContext, this.chart, this.values, this.valuesFrom);

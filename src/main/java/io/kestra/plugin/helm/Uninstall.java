@@ -141,7 +141,7 @@ public class Uninstall extends AbstractHelmRelease implements RunnableTask<Unins
     public Output run(RunContext runContext) throws Exception {
         String rRelease = runContext.render(this.releaseName).as(String.class)
             .orElseThrow(() -> new IllegalArgumentException("`releaseName` is required."));
-        String rNamespace = runContext.render(this.namespace).as(String.class).orElse("default");
+        var rNamespace = releaseNamespace(runContext, this.namespace);
         boolean rDryRun = runContext.render(this.dryRun).as(Boolean.class).orElse(false);
         boolean rIgnoreNotFound = runContext.render(this.ignoreNotFound).as(Boolean.class).orElse(false);
 
