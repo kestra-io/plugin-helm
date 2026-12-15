@@ -373,6 +373,37 @@ class HelmLifecycleTest {
         assertThat(installed.getFirst().getDisplayName(), is("ConfigMap helm-it/%s".formatted(configMap)));
         assertThat(installed.getFirst().isDeleted(), is(false));
 
+        var status = Status.builder()
+            .id(IdUtils.create())
+            .type(Status.class.getName())
+            .releaseName(Property.ofValue(release))
+            .namespace(Property.ofValue(NAMESPACE))
+            .resourceKinds(Property.ofValue(List.of("ConfigMap")))
+            .assets(new AssetsDeclaration(true, List.of(), List.of()))
+            .kubeconfig(Property.ofValue(kubeconfig()))
+            .taskRunner(taskRunner())
+            .build();
+        var statusAssets = new RecordingAssets();
+        status.run(withAssets(runContextFor(status), statusAssets));
+
+        assertHandedOver(statusAssets, expectedId, false);
+
+        var rollback = Rollback.builder()
+            .id(IdUtils.create())
+            .type(Rollback.class.getName())
+            .releaseName(Property.ofValue(release))
+            .namespace(Property.ofValue(NAMESPACE))
+            .revision(Property.ofValue(1))
+            .resourceKinds(Property.ofValue(List.of("ConfigMap")))
+            .assets(new AssetsDeclaration(true, List.of(), List.of()))
+            .kubeconfig(Property.ofValue(kubeconfig()))
+            .taskRunner(taskRunner())
+            .build();
+        var rollbackAssets = new RecordingAssets();
+        rollback.run(withAssets(runContextFor(rollback), rollbackAssets));
+
+        assertHandedOver(rollbackAssets, expectedId, false);
+
         var uninstall = Uninstall.builder()
             .id(IdUtils.create())
             .type(Uninstall.class.getName())
@@ -386,10 +417,14 @@ class HelmLifecycleTest {
         var uninstallAssets = new RecordingAssets();
         uninstall.run(withAssets(runContextFor(uninstall), uninstallAssets));
 
-        assertThat(uninstallAssets.emitted(), hasSize(1));
-        var removed = uninstallAssets.emitted().getFirst().outputs();
-        assertThat(removed.stream().map(Asset::getId).toList(), contains(expectedId));
-        assertThat(removed.stream().map(Asset::isDeleted).toList(), everyItem(is(true)));
+        assertHandedOver(uninstallAssets, expectedId, true);
+    }
+
+    private static void assertHandedOver(RecordingAssets assets, String id, boolean deleted) {
+        assertThat(assets.emitted(), hasSize(1));
+        var outputs = assets.emitted().getFirst().outputs();
+        assertThat(outputs.stream().map(Asset::getId).toList(), contains(id));
+        assertThat(outputs.stream().map(Asset::isDeleted).toList(), everyItem(is(deleted)));
     }
 
     @Test

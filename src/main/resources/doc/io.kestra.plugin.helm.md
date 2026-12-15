@@ -203,7 +203,8 @@ registered.
 
 **The cluster is metadata, not part of the id.** The same object (same group, kind, namespace and
 name) on two clusters is one asset, and the metadata of the last run, its `cluster` included, is what
-the catalog shows. Set `cluster` explicitly so that value is a name you chose rather than the API
+the catalog shows. An `Uninstall` on any cluster marks that shared asset deleted until the next
+`Upgrade`, `Rollback` or `Status` registers it again. Set `cluster` explicitly so that value is a name you chose rather than the API
 server host:
 
 ```yaml

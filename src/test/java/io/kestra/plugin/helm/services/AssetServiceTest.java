@@ -1,7 +1,6 @@
 package io.kestra.plugin.helm.services;
 
 import java.util.List;
-import java.util.Map;
 
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.assets.Asset;
@@ -247,6 +246,10 @@ class AssetServiceTest {
         var emit = ArgumentCaptor.forClass(AssetEmit.class);
         verify(emitter).emit(emit.capture());
         assertThat(emit.getValue().inputs().stream().map(input -> input.id()).toList(), is(List.of("x.-charts-app")));
+    }
+
+    @Test
+    void anEmptyIdStaysEmpty() {
         assertThat(AssetService.id(""), is(""));
     }
 

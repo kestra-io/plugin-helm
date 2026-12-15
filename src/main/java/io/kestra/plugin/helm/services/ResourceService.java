@@ -34,7 +34,7 @@ public final class ResourceService {
             .toList();
     }
 
-    // A cluster-scoped object keeps the release namespace in the outputs, as before the lib.
+    // A cluster-scoped object keeps the release namespace in the outputs, unlike its asset id.
     public static List<ReleaseResource> outputs(List<KubernetesObject> objects, String releaseNamespace) {
         return objects.stream()
             .map(object -> new ReleaseResource(

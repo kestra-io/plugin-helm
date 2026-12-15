@@ -13,7 +13,6 @@ import io.kestra.core.runners.RunContext;
 import io.kestra.plugin.helm.models.ReleaseResource;
 import io.kestra.plugin.helm.services.ResourceService;
 import io.kestra.plugin.helm.shared.ChartSource;
-import io.kestra.plugin.scripts.exec.scripts.models.ScriptOutput;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
