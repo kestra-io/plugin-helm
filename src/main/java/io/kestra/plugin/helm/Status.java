@@ -10,7 +10,6 @@ import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
 import io.kestra.plugin.helm.models.Release;
 import io.kestra.plugin.helm.models.ReleaseOutput;
-import io.kestra.plugin.helm.models.ReleaseResource;
 import io.kestra.plugin.helm.services.AssetService;
 import io.kestra.plugin.helm.services.ResourceService;
 import io.kestra.plugin.scripts.exec.scripts.models.ScriptOutput;

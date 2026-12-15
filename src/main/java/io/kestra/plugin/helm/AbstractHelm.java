@@ -81,11 +81,11 @@ public abstract class AbstractHelm extends AbstractExecScript {
         var rOutputFiles = new ArrayList<>(runContext.render(this.getOutputFiles()).asList(String.class));
         rOutputFiles.addAll(outputFiles);
 
-        var env = new HashMap<>(runContext.render(this.getEnv()).asMap(String.class, String.class));
-        env.putAll(libEnv);
+        var rEnv = new HashMap<>(runContext.render(this.getEnv()).asMap(String.class, String.class));
+        rEnv.putAll(libEnv);
 
         return this.commands(runContext)
-            .withEnv(env)
+            .withEnv(rEnv)
             .withInterpreter(this.getInterpreter())
             .withBeforeCommands(this.getBeforeCommands())
             .withBeforeCommandsWithOptions(true)
@@ -144,14 +144,14 @@ public abstract class AbstractHelm extends AbstractExecScript {
         ChartSource.ResolvedChart resolved = chart.resolve(runContext);
         var chartArguments = HelmArguments.chart(resolved);
 
-        var references = runContext.render(valuesFrom).asList(String.class);
-        var valuesFiles = new ArrayList<>(references);
+        var rValuesFrom = runContext.render(valuesFrom).asList(String.class);
+        var valuesFiles = new ArrayList<>(rValuesFrom);
 
-        var inline = runContext.render(values).asMap(String.class, Object.class);
-        if (!inline.isEmpty()) {
+        var rValues = runContext.render(values).asMap(String.class, Object.class);
+        if (!rValues.isEmpty()) {
             runContext.workingDir().createFile(
                 INLINE_VALUES_FILE,
-                JacksonMapper.ofYaml().writeValueAsBytes(inline)
+                JacksonMapper.ofYaml().writeValueAsBytes(rValues)
             );
             valuesFiles.add(INLINE_VALUES_FILE);
         }
@@ -161,7 +161,7 @@ public abstract class AbstractHelm extends AbstractExecScript {
         var env = new HashMap<>(chartArguments.env());
         env.putAll(valuesArguments.env());
 
-        return new ChartArgs(chartArguments.text(), valuesArguments.text(), env, resolved.reference(), references);
+        return new ChartArgs(chartArguments.text(), valuesArguments.text(), env, resolved.reference(), rValuesFrom);
     }
 
     protected record ChartArgs(String chart, String values, Map<String, String> env, String reference, List<String> valuesReferences) {

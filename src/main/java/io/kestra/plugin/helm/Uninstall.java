@@ -13,7 +13,6 @@ import io.kestra.core.runners.RunContext;
 import io.kestra.plugin.helm.models.CascadeStrategy;
 import io.kestra.plugin.helm.models.Release;
 import io.kestra.plugin.helm.models.ReleaseOutput;
-import io.kestra.plugin.helm.models.ReleaseResource;
 import io.kestra.plugin.helm.models.WaitStrategy;
 import io.kestra.plugin.helm.services.AssetService;
 import io.kestra.plugin.helm.services.ResourceService;

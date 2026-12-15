@@ -116,7 +116,7 @@ public abstract class AbstractHelmRelease extends AbstractHelm {
     protected String kubeArgs(RunContext runContext) throws Exception {
         KubeConfigService.ClusterAccess access = clusterAccess(runContext);
 
-        String content = KubeConfigService.kubeconfig(access, runContext.render(this.namespace).as(String.class).orElse(null));
+        var content = KubeConfigService.kubeconfig(access, runContext.render(this.namespace).as(String.class).orElse(null));
 
         StringBuilder args = new StringBuilder();
 

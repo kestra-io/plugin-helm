@@ -170,6 +170,11 @@ cluster-scoped kinds. An id longer than 150 characters is shortened the way Kest
 The asset `type` is the object's `apiVersion` and kind, such as `apps/v1/Deployment`, and the
 display name is `Deployment web/api`. These are `io.kestra.core.models.assets.Custom` assets.
 
+This format replaced the earlier one (a `HelmRelease` asset plus `KubernetesResource` assets keyed by
+cluster). Assets written by an earlier release are not migrated: delete them by hand. The cluster is
+not part of the id, so the same object on two clusters is one asset whose `cluster` metadata is the
+last run's.
+
 **On the Enterprise Edition, add `assets: { enableAuto: true }` to the task**, or nothing is
 registered:
 

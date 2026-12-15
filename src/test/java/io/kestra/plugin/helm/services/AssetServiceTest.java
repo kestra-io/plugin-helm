@@ -67,7 +67,7 @@ class AssetServiceTest {
 
     @Test
     void shouldCarryEveryMetadataKeyTheIssueRequires() {
-        Map<String, Object> metadata = AssetService.resourceAsset(descriptor(false), deployment()).getMetadata();
+        var metadata = AssetService.resourceAsset(descriptor(false), deployment()).getMetadata();
 
         assertThat(metadata, hasEntry("kubernetesNamespace", "web"));
         assertThat(metadata, hasEntry("cluster", "prod-eu"));
@@ -87,7 +87,7 @@ class AssetServiceTest {
             null, null, null, "nginx", "web", null, null, null, null, null, null, null, List.of(), false
         );
 
-        Map<String, Object> metadata = AssetService.resourceAsset(sparse, deployment()).getMetadata();
+        var metadata = AssetService.resourceAsset(sparse, deployment()).getMetadata();
 
         assertThat(metadata, hasEntry("release", "nginx"));
         assertThat(metadata, not(hasKey("cluster")));
@@ -97,7 +97,7 @@ class AssetServiceTest {
 
     @Test
     void shouldIdentifyAResourceByTheLibsAddressTypeAndDisplayName() {
-        Asset resource = AssetService.resourceAsset(descriptor(false), deployment());
+        var resource = AssetService.resourceAsset(descriptor(false), deployment());
 
         assertThat(resource.getId(), is("helm:4.apps:10.Deployment:3.web:5.nginx"));
         assertThat(resource.getType(), is("apps/v1/Deployment"));
@@ -106,8 +106,8 @@ class AssetServiceTest {
 
     @Test
     void shouldKeepTwoGatewaysOfDifferentGroupsApart() {
-        Asset istio = AssetService.resourceAsset(descriptor(false), new KubernetesObject("networking.istio.io/v1", "Gateway", "web", "public"));
-        Asset gatewayApi = AssetService.resourceAsset(descriptor(false), new KubernetesObject("gateway.networking.k8s.io/v1", "Gateway", "web", "public"));
+        var istio = AssetService.resourceAsset(descriptor(false), new KubernetesObject("networking.istio.io/v1", "Gateway", "web", "public"));
+        var gatewayApi = AssetService.resourceAsset(descriptor(false), new KubernetesObject("gateway.networking.k8s.io/v1", "Gateway", "web", "public"));
 
         assertThat(istio.getId(), is("helm:19.networking.istio.io:7.Gateway:3.web:6.public"));
         assertThat(gatewayApi.getId(), is("helm:25.gateway.networking.k8s.io:7.Gateway:3.web:6.public"));
@@ -115,8 +115,8 @@ class AssetServiceTest {
 
     @Test
     void versionMoveKeepsTheId() {
-        Asset before = AssetService.resourceAsset(descriptor(false), new KubernetesObject("autoscaling/v2beta2", "HorizontalPodAutoscaler", "web", "api"));
-        Asset after = AssetService.resourceAsset(descriptor(false), new KubernetesObject("autoscaling/v2", "HorizontalPodAutoscaler", "web", "api"));
+        var before = AssetService.resourceAsset(descriptor(false), new KubernetesObject("autoscaling/v2beta2", "HorizontalPodAutoscaler", "web", "api"));
+        var after = AssetService.resourceAsset(descriptor(false), new KubernetesObject("autoscaling/v2", "HorizontalPodAutoscaler", "web", "api"));
 
         assertThat(after.getId(), is("helm:11.autoscaling:23.HorizontalPodAutoscaler:3.web:3.api"));
         assertThat(after.getId(), is(before.getId()));
@@ -126,7 +126,7 @@ class AssetServiceTest {
 
     @Test
     void aClusterScopedObjectHasNoKubernetesNamespaceKey() {
-        Asset role = AssetService.resourceAsset(descriptor(false), new KubernetesObject("rbac.authorization.k8s.io/v1", "ClusterRole", null, "reader"));
+        var role = AssetService.resourceAsset(descriptor(false), new KubernetesObject("rbac.authorization.k8s.io/v1", "ClusterRole", null, "reader"));
 
         assertThat(role.getId(), is("helm:25.rbac.authorization.k8s.io:11.ClusterRole:1.-:6.reader"));
         assertThat(role.getDisplayName(), is("ClusterRole reader"));
@@ -137,7 +137,7 @@ class AssetServiceTest {
 
     @Test
     void aResourceKeepsTodaysMetadataKeys() {
-        Map<String, Object> metadata = AssetService.resourceAsset(descriptor(false), deployment()).getMetadata();
+        var metadata = AssetService.resourceAsset(descriptor(false), deployment()).getMetadata();
 
         assertThat(metadata.keySet(), containsInAnyOrder(
             "cluster", "region", "environment", "release", "revision", "chart", "chartVersion", "appVersion",
@@ -148,14 +148,14 @@ class AssetServiceTest {
 
     @Test
     void shouldShortenALongIdTheWayCoresNormalizeIdDoes() {
-        String name = "n".repeat(63);
-        String longNamespace = "ns".repeat(31);
-        KubernetesObject object = new KubernetesObject("apps/v1", "Deployment", longNamespace, name);
-        String whole = "helm:" + object.address();
+        var name = "n".repeat(63);
+        var longNamespace = "ns".repeat(31);
+        var object = new KubernetesObject("apps/v1", "Deployment", longNamespace, name);
+        var whole = "helm:%s".formatted(object.address());
         assertThat(whole.length(), is(greaterThan(150)));
 
-        String hash = IdUtils.from(whole);
-        String expected = whole.substring(0, 150 - hash.length() - 1) + ":" + hash;
+        var hash = IdUtils.from(whole);
+        var expected = "%s:%s".formatted(whole.substring(0, 150 - hash.length() - 1), hash);
 
         assertThat(AssetService.resourceAsset(descriptor(false), object).getId(), is(expected));
         assertThat(expected.length(), is(lessThanOrEqualTo(150)));
@@ -163,9 +163,9 @@ class AssetServiceTest {
 
     @Test
     void twoLongIdsThatDifferOnlyPastTheCutStayDistinct() {
-        String namespace = "ns".repeat(31);
-        KubernetesObject first = new KubernetesObject("apps/v1", "Deployment", namespace, "a".repeat(62) + "1");
-        KubernetesObject second = new KubernetesObject("apps/v1", "Deployment", namespace, "a".repeat(62) + "2");
+        var namespace = "ns".repeat(31);
+        var first = new KubernetesObject("apps/v1", "Deployment", namespace, "%s1".formatted("a".repeat(62)));
+        var second = new KubernetesObject("apps/v1", "Deployment", namespace, "%s2".formatted("a".repeat(62)));
 
         assertThat(
             AssetService.resourceAsset(descriptor(false), first).getId(),
@@ -175,8 +175,8 @@ class AssetServiceTest {
 
     @Test
     void anIdOf150CharactersOrFewerIsLeftAsItIs() {
-        KubernetesObject object = new KubernetesObject("apps/v1", "Deployment", "web", "n".repeat(63));
-        String whole = "helm:" + object.address();
+        var object = new KubernetesObject("apps/v1", "Deployment", "web", "n".repeat(63));
+        var whole = "helm:%s".formatted(object.address());
         assertThat(whole.length(), is(lessThanOrEqualTo(150)));
 
         assertThat(AssetService.resourceAsset(descriptor(false), object).getId(), is(whole));
@@ -184,9 +184,9 @@ class AssetServiceTest {
 
     @Test
     void thereIsNoHelmReleaseAssetAndTheInputsLinkToTheResources() throws Exception {
-        AssetEmitter recording = mock(AssetEmitter.class);
+        var recording = mock(AssetEmitter.class);
         when(recording.emitted()).thenReturn(List.of()).thenReturn(List.of(new AssetEmit(List.of(), List.of())));
-        RunContext runContext = mock(RunContext.class);
+        var runContext = mock(RunContext.class);
         when(runContext.assets()).thenReturn(recording);
         when(runContext.logger()).thenReturn(mock(Logger.class));
 
@@ -203,8 +203,51 @@ class AssetServiceTest {
 
     @Test
     void shouldMarkAssetsDeletedForAnUninstall() {
-        assertThat(AssetService.resourceAsset(descriptor(true), deployment()).isDeleted(), is(true));
-        assertThat(AssetService.resourceAsset(descriptor(false), deployment()).isDeleted(), is(false));
+        var deleted = AssetService.resourceAsset(descriptor(true), deployment());
+        var installed = AssetService.resourceAsset(descriptor(false), deployment());
+
+        assertThat(deleted.isDeleted(), is(true));
+        assertThat(installed.isDeleted(), is(false));
+        assertThat(deleted.getId(), is(installed.getId()));
+    }
+
+    @Test
+    void noSelectedObjectEmitsNothingAndSaysWhy() throws Exception {
+        var emitter = mock(AssetEmitter.class);
+        var logger = mock(Logger.class);
+        var runContext = mock(RunContext.class);
+        when(runContext.assets()).thenReturn(emitter);
+        when(runContext.logger()).thenReturn(logger);
+        var empty = new AssetService.Descriptor(
+            "prod-eu", null, null, "nginx", "web", 7, "nginx", "15.4.2", null, "deployed",
+            "nginx", List.of(), List.of(), false
+        );
+
+        AssetService.emit(runContext, empty, AssetFailureBehavior.WARN);
+
+        verify(emitter, never()).emit(any());
+        verify(logger).debug(contains("no object of the selected `resourceKinds`"), eq("nginx"));
+        verify(logger, never()).debug(contains("assets.enableAuto"), any(Object.class));
+    }
+
+    @Test
+    void aLocalChartInputGetsTheLetterPrefix() throws Exception {
+        var emitter = mock(AssetEmitter.class);
+        when(emitter.emitted()).thenReturn(List.of());
+        var runContext = mock(RunContext.class);
+        when(runContext.assets()).thenReturn(emitter);
+        when(runContext.logger()).thenReturn(mock(Logger.class));
+        var local = new AssetService.Descriptor(
+            null, null, null, "nginx", "web", 1, "app", "0.1.0", null, "deployed",
+            "./charts/app", List.of(), List.of(deployment()), false
+        );
+
+        AssetService.emit(runContext, local, AssetFailureBehavior.WARN);
+
+        var emit = ArgumentCaptor.forClass(AssetEmit.class);
+        verify(emitter).emit(emit.capture());
+        assertThat(emit.getValue().inputs().stream().map(input -> input.id()).toList(), is(List.of("x.-charts-app")));
+        assertThat(AssetService.id(""), is(""));
     }
 
     @Test

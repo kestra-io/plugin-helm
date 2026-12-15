@@ -11,9 +11,13 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import io.kestra.core.junit.annotations.KestraTest;
+import io.kestra.core.models.assets.Asset;
+import io.kestra.core.models.assets.AssetsDeclaration;
 import io.kestra.core.models.executions.Execution;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.Task;
+import io.kestra.core.runners.AssetEmit;
+import io.kestra.core.runners.AssetEmitter;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.runners.RunContextFactory;
 import io.kestra.core.utils.IdUtils;
@@ -33,11 +37,14 @@ import org.junit.jupiter.api.Timeout;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 
 /**
  * Exercises the tasks against the kind cluster created by .github/setup-unit.sh.
@@ -261,7 +268,7 @@ class HelmLifecycleTest {
 
     @Test
     void inlineValuesWinOverValuesFiles() throws Exception {
-        Template template = Template.builder()
+        var template = Template.builder()
             .id(IdUtils.create())
             .type(Template.class.getName())
             .releaseName(Property.ofValue("render"))
@@ -271,13 +278,13 @@ class HelmLifecycleTest {
             .values(Property.ofValue(Map.of("image", Map.of("tag", "1.4"))))
             .taskRunner(taskRunner())
             .build();
-        RunContext runContext = runContextWithTagChart(template);
+        var runContext = runContextWithTagChart(template);
 
-        Template.Output rendered = template.run(runContext);
+        var rendered = template.run(runContext);
 
         assertThat(readStored(runContext, rendered.getManifest()), containsString("tag: \"1.4\""));
 
-        Template withoutInline = Template.builder()
+        var withoutInline = Template.builder()
             .id(IdUtils.create())
             .type(Template.class.getName())
             .releaseName(Property.ofValue("render"))
@@ -286,9 +293,9 @@ class HelmLifecycleTest {
             .valuesFrom(Property.ofValue(List.of("base.yaml", "it's prod.yaml")))
             .taskRunner(taskRunner())
             .build();
-        RunContext second = runContextWithTagChart(withoutInline);
+        var second = runContextWithTagChart(withoutInline);
 
-        Template.Output rendered2 = withoutInline.run(second);
+        var rendered2 = withoutInline.run(second);
 
         assertThat(readStored(second, rendered2.getManifest()), containsString("tag: \"from-prod\""));
         assertThat(second.workingDir().path().resolve(".kestra-values.yaml").toFile().exists(), is(false));
@@ -296,9 +303,9 @@ class HelmLifecycleTest {
 
     @Test
     void valuesFileWithQuoteAndUserEnv() throws Exception {
-        String release = "it-" + IdUtils.create().toLowerCase();
+        var release = "it-%s".formatted(IdUtils.create().toLowerCase());
 
-        Upgrade upgrade = Upgrade.builder()
+        var upgrade = Upgrade.builder()
             .id(IdUtils.create())
             .type(Upgrade.class.getName())
             .releaseName(Property.ofValue(release))
@@ -316,9 +323,9 @@ class HelmLifecycleTest {
             .kubeconfig(Property.ofValue(kubeconfig()))
             .taskRunner(taskRunner())
             .build();
-        RunContext runContext = runContextWithTagChart(upgrade);
+        var runContext = runContextWithTagChart(upgrade);
 
-        Upgrade.Output installed = upgrade.run(runContext);
+        var installed = upgrade.run(runContext);
 
         assertThat(installed.getStatus(), is("deployed"));
         assertThat(readStored(runContext, installed.getManifest()), containsString("tag: \"from-prod\""));
@@ -327,7 +334,7 @@ class HelmLifecycleTest {
             is("http://proxy:3128|it's prod.yaml|tags")
         );
 
-        Uninstall uninstall = Uninstall.builder()
+        var uninstall = Uninstall.builder()
             .id(IdUtils.create())
             .type(Uninstall.class.getName())
             .releaseName(Property.ofValue(release))
@@ -338,8 +345,110 @@ class HelmLifecycleTest {
         uninstall.run(runContextFor(uninstall));
     }
 
+    @Test
+    void upgradeAndUninstallHandTheirObjectsToTheAssets() throws Exception {
+        var release = "it-%s".formatted(IdUtils.create().toLowerCase());
+        var configMap = "%s-config".formatted(release);
+        var expectedId = "helm:4.core:9.ConfigMap:7.helm-it:%d.%s".formatted(configMap.length(), configMap);
+
+        var upgrade = Upgrade.builder()
+            .id(IdUtils.create())
+            .type(Upgrade.class.getName())
+            .releaseName(Property.ofValue(release))
+            .namespace(Property.ofValue(NAMESPACE))
+            .createNamespace(Property.ofValue(true))
+            .chart(ChartSource.builder().path(Property.ofValue("hello")).build())
+            .resourceKinds(Property.ofValue(List.of("ConfigMap")))
+            .assets(new AssetsDeclaration(true, List.of(), List.of()))
+            .kubeconfig(Property.ofValue(kubeconfig()))
+            .taskRunner(taskRunner())
+            .build();
+        var upgradeAssets = new RecordingAssets();
+        upgrade.run(withAssets(runContextWithChart(upgrade), upgradeAssets));
+
+        assertThat(upgradeAssets.emitted(), hasSize(1));
+        var installed = upgradeAssets.emitted().getFirst().outputs();
+        assertThat(installed.stream().map(Asset::getId).toList(), contains(expectedId));
+        assertThat(installed.getFirst().getType(), is("v1/ConfigMap"));
+        assertThat(installed.getFirst().getDisplayName(), is("ConfigMap helm-it/%s".formatted(configMap)));
+        assertThat(installed.getFirst().isDeleted(), is(false));
+
+        var uninstall = Uninstall.builder()
+            .id(IdUtils.create())
+            .type(Uninstall.class.getName())
+            .releaseName(Property.ofValue(release))
+            .namespace(Property.ofValue(NAMESPACE))
+            .resourceKinds(Property.ofValue(List.of("ConfigMap")))
+            .assets(new AssetsDeclaration(true, List.of(), List.of()))
+            .kubeconfig(Property.ofValue(kubeconfig()))
+            .taskRunner(taskRunner())
+            .build();
+        var uninstallAssets = new RecordingAssets();
+        uninstall.run(withAssets(runContextFor(uninstall), uninstallAssets));
+
+        assertThat(uninstallAssets.emitted(), hasSize(1));
+        var removed = uninstallAssets.emitted().getFirst().outputs();
+        assertThat(removed.stream().map(Asset::getId).toList(), contains(expectedId));
+        assertThat(removed.stream().map(Asset::isDeleted).toList(), everyItem(is(true)));
+    }
+
+    @Test
+    void valuesFileWithAPebbleDelimiterIsRefused() throws Exception {
+        var release = "it-%s".formatted(IdUtils.create().toLowerCase());
+
+        var upgrade = Upgrade.builder()
+            .id(IdUtils.create())
+            .type(Upgrade.class.getName())
+            .releaseName(Property.ofValue(release))
+            .namespace(Property.ofValue(NAMESPACE))
+            .createNamespace(Property.ofValue(true))
+            .chart(ChartSource.builder().path(Property.ofValue("tags")).build())
+            .valuesFrom(Property.ofValue(List.of("{{ 'x' }}.yaml")))
+            .kubeconfig(Property.ofValue(kubeconfig()))
+            .taskRunner(taskRunner())
+            .build();
+        var runContext = runContextWithTagChart(upgrade);
+        runContext.workingDir().createFile("{{ 'x' }}.yaml", "image:\n  tag: from-delimited\n".getBytes(StandardCharsets.UTF_8));
+
+        var failure = assertThrows(IllegalArgumentException.class, () -> upgrade.run(runContext));
+
+        assertThat(failure.getMessage(), containsString("The values file at position 0 cannot hold a Pebble delimiter"));
+
+        var lookup = Uninstall.builder()
+            .id(IdUtils.create())
+            .type(Uninstall.class.getName())
+            .releaseName(Property.ofValue(release))
+            .namespace(Property.ofValue(NAMESPACE))
+            .ignoreNotFound(Property.ofValue(true))
+            .kubeconfig(Property.ofValue(kubeconfig()))
+            .taskRunner(taskRunner())
+            .build();
+        assertThat(lookup.run(runContextFor(lookup)).getStatus(), is("not-found"));
+    }
+
+    // OSS has no asset store (runContext.assets() throws), so the run context is spied to record what a task emits.
+    private static RunContext withAssets(RunContext runContext, AssetEmitter assets) throws Exception {
+        var spied = spy(runContext);
+        doReturn(assets).when(spied).assets();
+        return spied;
+    }
+
+    private static final class RecordingAssets implements AssetEmitter {
+        private final List<AssetEmit> emitted = new ArrayList<>();
+
+        @Override
+        public void emit(AssetEmit emit) {
+            emitted.add(emit);
+        }
+
+        @Override
+        public List<AssetEmit> emitted() {
+            return emitted;
+        }
+    }
+
     private RunContext runContextWithTagChart(Task task) throws Exception {
-        RunContext runContext = runContextFor(task);
+        var runContext = runContextFor(task);
         runContext.workingDir().createFile("tags/Chart.yaml", CHART_YAML.getBytes(StandardCharsets.UTF_8));
         runContext.workingDir().createFile("tags/templates/configmap.yaml", TAG_TEMPLATE.getBytes(StandardCharsets.UTF_8));
         runContext.workingDir().createFile("base.yaml", "image:\n  tag: from-base\n".getBytes(StandardCharsets.UTF_8));

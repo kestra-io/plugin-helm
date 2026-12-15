@@ -17,7 +17,6 @@ import io.kestra.core.runners.RunContext;
 import io.kestra.plugin.helm.models.DryRunMode;
 import io.kestra.plugin.helm.models.Release;
 import io.kestra.plugin.helm.models.ReleaseOutput;
-import io.kestra.plugin.helm.models.ReleaseResource;
 import io.kestra.plugin.helm.models.WaitStrategy;
 import io.kestra.plugin.helm.services.AssetService;
 import io.kestra.plugin.helm.services.ResourceService;
@@ -267,8 +266,7 @@ public class Upgrade extends AbstractHelmRelease implements RunnableTask<Upgrade
         List<String> outputFiles = new ArrayList<>();
 
         commands.add(
-            "helm upgrade " + quote(rRelease) + " " + chartArgs.chart() + flags
-                + " --output json > " + outputFile(RELEASE_FILE)
+            "helm upgrade %s %s%s --output json > %s".formatted(quote(rRelease), chartArgs.chart(), flags, outputFile(RELEASE_FILE))
         );
         outputFiles.add(RELEASE_FILE);
 
@@ -282,7 +280,7 @@ public class Upgrade extends AbstractHelmRelease implements RunnableTask<Upgrade
             outputFiles.add(MANIFEST_FILE);
         }
 
-        ScriptOutput scriptOutput = execute(runContext, commands, outputFiles, chartArgs.env());
+        var scriptOutput = execute(runContext, commands, outputFiles, chartArgs.env());
 
         Release release = parseRelease(readOutputFile(runContext, scriptOutput, RELEASE_FILE), RELEASE_FILE);
 

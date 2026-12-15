@@ -139,13 +139,12 @@ public class Template extends AbstractHelm implements RunnableTask<Template.Outp
         ChartArgs chartArgs = chartArgs(runContext, this.chart, this.values, this.valuesFrom);
 
         List<String> commands = List.of(
-            "helm template " + quote(rRelease) + " " + chartArgs.chart()
-                + " --namespace " + quote(rNamespace)
-                + chartArgs.values()
-                + " > " + outputFile(MANIFEST_FILE)
+            "helm template %s %s --namespace %s%s > %s".formatted(
+                quote(rRelease), chartArgs.chart(), quote(rNamespace), chartArgs.values(), outputFile(MANIFEST_FILE)
+            )
         );
 
-        ScriptOutput scriptOutput = execute(runContext, commands, List.of(MANIFEST_FILE), chartArgs.env());
+        var scriptOutput = execute(runContext, commands, List.of(MANIFEST_FILE), chartArgs.env());
 
         String manifest = readOutputFile(runContext, scriptOutput, MANIFEST_FILE);
         var objects = ResourceService.select(

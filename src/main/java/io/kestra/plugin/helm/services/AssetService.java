@@ -43,11 +43,19 @@ public final class AssetService {
     }
 
     public static void emit(RunContext runContext, Descriptor descriptor, AssetFailureBehavior behavior) throws Exception {
+        if (descriptor.resources().isEmpty()) {
+            runContext.logger().debug(
+                "No Helm asset for release '{}': its manifest has no object of the selected `resourceKinds`",
+                descriptor.releaseName()
+            );
+            return;
+        }
+
         try {
             var emitter = runContext.assets();
-            int before = emitter.emitted().size();
+            var before = emitter.emitted().size();
 
-            List<AssetIdentifier> inputs = new ArrayList<>();
+            var inputs = new ArrayList<AssetIdentifier>();
             if (descriptor.chartReference() != null) {
                 inputs.add(new AssetIdentifier(null, null, id(descriptor.chartReference()), CHART_TYPE));
             }
@@ -57,13 +65,11 @@ public final class AssetService {
                     .forEach(inputs::add);
             }
 
-            List<Asset> resources = descriptor.resources() == null ? List.of() : descriptor.resources().stream()
+            var resources = descriptor.resources().stream()
                 .map(resource -> resourceAsset(descriptor, resource))
                 .toList();
 
-            if (!resources.isEmpty()) {
-                emitter.emit(new AssetEmit(inputs, resources));
-            }
+            emitter.emit(new AssetEmit(inputs, resources));
 
             // emit() is a silent no-op unless assets.enableAuto is set on the task (the flag backs the
             // whole AssetEmitter, not only auto-detection of dynamically-referenced assets), so check
@@ -127,15 +133,15 @@ public final class AssetService {
         }
     }
 
-    // Core's Asset.normalizeId on 2.1: a hash of the whole id replaces the tail, so two long ids that differ past the cut stay distinct. The id is ASCII here, so no surrogate pair can be cut.
+    // Core's Asset.normalizeId on 2.1: a hash of the whole id replaces the tail, so long ids that differ past the cut stay distinct.
     private static String resourceId(KubernetesObject resource) {
-        var id = sanitize(ID_PREFIX + resource.address());
+        var id = sanitize("%s%s".formatted(ID_PREFIX, resource.address()));
         if (id.length() <= MAX_ID_LENGTH) {
             return id;
         }
 
         var hash = IdUtils.from(id);
-        return id.substring(0, MAX_ID_LENGTH - hash.length() - 1) + ":" + hash;
+        return "%s:%s".formatted(id.substring(0, MAX_ID_LENGTH - hash.length() - 1), hash);
     }
 
     static String id(String raw) {
@@ -146,6 +152,6 @@ public final class AssetService {
     private static String sanitize(String raw) {
         var sanitized = raw.replaceAll("[^a-zA-Z0-9._:-]", "-");
 
-        return !sanitized.isEmpty() && !Character.isLetterOrDigit(sanitized.charAt(0)) ? "x" + sanitized : sanitized;
+        return !sanitized.isEmpty() && !Character.isLetterOrDigit(sanitized.charAt(0)) ? "x%s".formatted(sanitized) : sanitized;
     }
 }
