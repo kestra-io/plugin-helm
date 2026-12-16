@@ -23,6 +23,7 @@ import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.hasEntry;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.hasKey;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -168,6 +169,20 @@ class AssetServiceTest {
 
         assertThat(AssetService.resourceAsset(descriptor(false), object).getId(), is(expected));
         assertThat(expected.length(), is(lessThanOrEqualTo(150)));
+    }
+
+    @Test
+    void shouldReplaceTheCharactersCoreRefusesInAnId() {
+        var binding = new KubernetesObject("rbac.authorization.k8s.io/v1", "ClusterRoleBinding", null, "oidc:alice@example.com");
+        var role = new KubernetesObject("rbac.authorization.k8s.io/v1", "ClusterRole", null, "team+ops=admin");
+
+        var bindingId = AssetService.resourceAsset(descriptor(false), binding).getId();
+        var roleId = AssetService.resourceAsset(descriptor(false), role).getId();
+
+        assertThat(bindingId, is("helm:25.rbac.authorization.k8s.io:18.ClusterRoleBinding:1.-:22.oidc:alice-example.com"));
+        assertThat(roleId, is("helm:25.rbac.authorization.k8s.io:11.ClusterRole:1.-:14.team-ops-admin"));
+        assertThat(bindingId, matchesPattern("^[a-zA-Z0-9][a-zA-Z0-9._:-]*"));
+        assertThat(roleId, matchesPattern("^[a-zA-Z0-9][a-zA-Z0-9._:-]*"));
     }
 
     @Test
