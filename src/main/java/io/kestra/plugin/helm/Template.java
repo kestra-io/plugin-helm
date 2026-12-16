@@ -10,10 +10,9 @@ import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
-import io.kestra.plugin.helm.models.ChartSource;
 import io.kestra.plugin.helm.models.ReleaseResource;
-import io.kestra.plugin.helm.services.ManifestService;
-import io.kestra.plugin.scripts.exec.scripts.models.ScriptOutput;
+import io.kestra.plugin.helm.services.ResourceService;
+import io.kestra.plugin.helm.shared.ChartSource;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
@@ -128,31 +127,31 @@ public class Template extends AbstractHelm implements RunnableTask<Template.Outp
     )
     @Builder.Default
     @PluginProperty(group = "main")
-    private Property<List<String>> resourceKinds = Property.ofValue(ManifestService.DEFAULT_RESOURCE_KINDS);
+    private Property<List<String>> resourceKinds = Property.ofValue(ResourceService.DEFAULT_RESOURCE_KINDS);
 
     @Override
     public Output run(RunContext runContext) throws Exception {
         String rRelease = runContext.render(this.releaseName).as(String.class)
             .orElseThrow(() -> new IllegalArgumentException("`releaseName` is required."));
-        String rNamespace = runContext.render(this.namespace).as(String.class).orElse("default");
+        var rNamespace = releaseNamespace(runContext, this.namespace);
 
         ChartArgs chartArgs = chartArgs(runContext, this.chart, this.values, this.valuesFrom);
 
         List<String> commands = List.of(
-            "helm template " + quote(rRelease) + " " + quote(chartArgs.ref())
-                + " --namespace " + quote(rNamespace)
-                + chartArgs.flags()
-                + " > " + outputFile(MANIFEST_FILE)
+            "helm template %s %s --namespace %s%s > %s".formatted(
+                quote(rRelease), chartArgs.chart(), quote(rNamespace), chartArgs.values(), outputFile(MANIFEST_FILE)
+            )
         );
 
-        ScriptOutput scriptOutput = execute(runContext, commands, List.of(MANIFEST_FILE));
+        var scriptOutput = execute(runContext, commands, List.of(MANIFEST_FILE), chartArgs.env());
 
         String manifest = readOutputFile(runContext, scriptOutput, MANIFEST_FILE);
-        List<ReleaseResource> resources = ManifestService.parse(
+        var objects = ResourceService.select(
             manifest,
             rNamespace,
             runContext.render(this.resourceKinds).asList(String.class)
         );
+        var resources = ResourceService.outputs(objects, rNamespace);
 
         runContext.logger().info("Rendered {} resource(s) from chart '{}'", resources.size(), chartArgs.reference());
 

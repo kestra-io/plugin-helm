@@ -48,6 +48,10 @@
 - Provides plugin components under `io.kestra.plugin.helm`.
 - Includes classes such as `Example`, `Trigger`.
 
+## Requirements
+
+- Kestra 1.3.12 or newer: the chart and values arguments come from `plugin-helm-lib`, which calls core's `PebbleUtil`, first shipped in 1.3.12.
+
 ## Running Kestra locally with this plugin
 
 1. Build the shadow JAR: `./gradlew shadowJar`. The output lands in `build/libs/`.

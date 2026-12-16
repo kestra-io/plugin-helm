@@ -13,10 +13,9 @@ import io.kestra.core.runners.RunContext;
 import io.kestra.plugin.helm.models.CascadeStrategy;
 import io.kestra.plugin.helm.models.Release;
 import io.kestra.plugin.helm.models.ReleaseOutput;
-import io.kestra.plugin.helm.models.ReleaseResource;
 import io.kestra.plugin.helm.models.WaitStrategy;
 import io.kestra.plugin.helm.services.AssetService;
-import io.kestra.plugin.helm.services.ManifestService;
+import io.kestra.plugin.helm.services.ResourceService;
 import io.kestra.plugin.scripts.exec.scripts.models.ScriptOutput;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -142,11 +141,11 @@ public class Uninstall extends AbstractHelmRelease implements RunnableTask<Unins
     public Output run(RunContext runContext) throws Exception {
         String rRelease = runContext.render(this.releaseName).as(String.class)
             .orElseThrow(() -> new IllegalArgumentException("`releaseName` is required."));
-        String rNamespace = runContext.render(this.namespace).as(String.class).orElse("default");
+        var rNamespace = releaseNamespace(runContext, this.namespace);
         boolean rDryRun = runContext.render(this.dryRun).as(Boolean.class).orElse(false);
         boolean rIgnoreNotFound = runContext.render(this.ignoreNotFound).as(Boolean.class).orElse(false);
 
-        String baseFlags = " --namespace " + quote(rNamespace) + kubeArgs(runContext);
+        var baseFlags = " --namespace " + quote(rNamespace) + kubeArgs(runContext, rNamespace);
 
         StringBuilder uninstallFlags = new StringBuilder(baseFlags);
         if (runContext.render(this.keepHistory).as(Boolean.class).orElse(false)) {
@@ -203,11 +202,12 @@ public class Uninstall extends AbstractHelmRelease implements RunnableTask<Unins
         Release release = parseRelease(releaseJson, RELEASE_FILE);
         String manifest = readOutputFile(runContext, scriptOutput, MANIFEST_FILE);
 
-        List<ReleaseResource> resources = ManifestService.parse(
+        var objects = ResourceService.select(
             manifest,
             rNamespace,
             runContext.render(this.resourceKinds).asList(String.class)
         );
+        var resources = ResourceService.outputs(objects, rNamespace);
 
         String releaseName = release.name() != null ? release.name() : rRelease;
         String releaseNamespace = release.namespace() != null ? release.namespace() : rNamespace;
@@ -239,7 +239,7 @@ public class Uninstall extends AbstractHelmRelease implements RunnableTask<Unins
                 "uninstalled",
                 null,
                 null,
-                resources,
+                objects,
                 true
             ));
         }

@@ -10,13 +10,17 @@ import java.util.Map;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.kestra.core.exceptions.IllegalVariableEvaluationException;
 import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.runners.TaskRunner;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.serializers.JacksonMapper;
-import io.kestra.plugin.helm.models.ChartSource;
 import io.kestra.plugin.helm.models.Release;
+import io.kestra.plugin.helm.services.ReleaseStorageService;
+import io.kestra.plugin.helm.shared.ChartSource;
+import io.kestra.plugin.helm.shared.HelmArguments;
+import io.kestra.plugin.helm.shared.KubernetesObject;
 import io.kestra.plugin.scripts.exec.AbstractExecScript;
 import io.kestra.plugin.scripts.exec.scripts.models.ScriptOutput;
 import io.kestra.plugin.scripts.runner.docker.Docker;
@@ -67,10 +71,25 @@ public abstract class AbstractHelm extends AbstractExecScript {
     protected Property<String> containerImage = Property.ofValue(DEFAULT_IMAGE);
 
     protected ScriptOutput execute(RunContext runContext, List<String> commands, List<String> outputFiles) throws Exception {
+        return execute(runContext, commands, outputFiles, Map.of());
+    }
+
+    // withEnv replaces the task's own env, so it is merged here and the lib's variables win over a same-named one.
+    protected ScriptOutput execute(
+        RunContext runContext,
+        List<String> commands,
+        List<String> outputFiles,
+        Map<String, String> libEnv
+    ) throws Exception {
         var rOutputFiles = new ArrayList<>(runContext.render(this.getOutputFiles()).asList(String.class));
         rOutputFiles.addAll(outputFiles);
 
-        return this.commands(runContext)
+        var wrapper = this.commands(runContext);
+        var rEnv = new HashMap<>(wrapper.getEnv());
+        rEnv.putAll(libEnv);
+
+        return wrapper
+            .withEnv(rEnv)
             .withInterpreter(this.getInterpreter())
             .withBeforeCommands(this.getBeforeCommands())
             .withBeforeCommandsWithOptions(true)
@@ -105,15 +124,17 @@ public abstract class AbstractHelm extends AbstractExecScript {
         int start = raw.indexOf('{');
 
         if (start < 0) {
-            // Capped: Helm echoes rendered values on some failures, which can include a secret.
-            String output = raw.strip();
-            throw new IllegalStateException(
-                "Helm returned no JSON in '" + fileName + "'. Output was: "
-                    + (output.length() > 500 ? output.substring(0, 500) + "... (truncated)" : output)
-            );
+            // No excerpt: Helm echoes rendered values on some failures, which can include a secret.
+            throw new IllegalStateException("Helm returned no JSON in '%s'.".formatted(fileName));
         }
 
-        return JSON.readValue(raw.substring(start), Release.class);
+        return ReleaseStorageService.readRelease(raw.substring(start).getBytes(StandardCharsets.UTF_8), fileName);
+    }
+
+    // Refused before any file or container: the lib reads every object's namespace from it, and helm would act on it first.
+    protected static String releaseNamespace(RunContext runContext, Property<String> namespace) throws IllegalVariableEvaluationException {
+        var rNamespace = runContext.render(namespace).as(String.class).orElse("default");
+        return KubernetesObject.requireNamespaceName("`namespace` property", rNamespace);
     }
 
     protected ChartArgs chartArgs(
@@ -127,34 +148,31 @@ public abstract class AbstractHelm extends AbstractExecScript {
         }
 
         ChartSource.ResolvedChart resolved = chart.resolve(runContext);
+        var chartArguments = HelmArguments.chart(resolved);
 
-        StringBuilder flags = new StringBuilder();
-        if (resolved.repository() != null) {
-            flags.append(" --repo ").append(quote(resolved.repository()));
-        }
-        if (resolved.version() != null) {
-            flags.append(" --version ").append(quote(resolved.version()));
-        }
+        var rValuesFrom = runContext.render(valuesFrom).asList(String.class);
+        HelmArguments.values(rValuesFrom);
+        var valuesFiles = new ArrayList<>(rValuesFrom);
 
-        List<String> references = new ArrayList<>();
-        for (String path : runContext.render(valuesFrom).asList(String.class)) {
-            flags.append(" --values ").append(quote(path));
-            references.add(path);
-        }
-
-        Map<String, Object> inline = runContext.render(values).asMap(String.class, Object.class);
-        if (!inline.isEmpty()) {
+        var rValues = runContext.render(values).asMap(String.class, Object.class);
+        if (!rValues.isEmpty()) {
             runContext.workingDir().createFile(
                 INLINE_VALUES_FILE,
-                JacksonMapper.ofYaml().writeValueAsBytes(inline)
+                // JSON, which Helm reads as YAML: every string stays quoted, so a tag "1.10" is not read as the number 1.1.
+                JSON.writeValueAsBytes(rValues)
             );
-            flags.append(" --values ").append(INLINE_VALUES_FILE);
+            valuesFiles.add(INLINE_VALUES_FILE);
         }
 
-        return new ChartArgs(resolved.ref(), flags.toString(), resolved.reference(), references);
+        var valuesArguments = HelmArguments.values(valuesFiles);
+
+        var env = new HashMap<>(chartArguments.env());
+        env.putAll(valuesArguments.env());
+
+        return new ChartArgs(chartArguments.text(), valuesArguments.text(), env, resolved.reference(), rValuesFrom);
     }
 
-    protected record ChartArgs(String ref, String flags, String reference, List<String> valuesReferences) {
+    protected record ChartArgs(String chart, String values, Map<String, String> env, String reference, List<String> valuesReferences) {
     }
 
     protected static String quote(String value) {

@@ -12,7 +12,7 @@ import io.kestra.core.runners.RunContext;
 import io.kestra.core.runners.RunContextFactory;
 import io.kestra.core.utils.IdUtils;
 import io.kestra.core.utils.TestsUtils;
-import io.kestra.plugin.helm.models.ChartSource;
+import io.kestra.plugin.helm.shared.ChartSource;
 
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;

@@ -14,15 +14,13 @@ import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
-import io.kestra.plugin.helm.models.ChartSource;
 import io.kestra.plugin.helm.models.DryRunMode;
 import io.kestra.plugin.helm.models.Release;
 import io.kestra.plugin.helm.models.ReleaseOutput;
-import io.kestra.plugin.helm.models.ReleaseResource;
 import io.kestra.plugin.helm.models.WaitStrategy;
 import io.kestra.plugin.helm.services.AssetService;
-import io.kestra.plugin.helm.services.ManifestService;
-import io.kestra.plugin.scripts.exec.scripts.models.ScriptOutput;
+import io.kestra.plugin.helm.services.ResourceService;
+import io.kestra.plugin.helm.shared.ChartSource;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
@@ -40,7 +38,8 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @Schema(
     title = "Deploy or update a Helm release",
-    description = "Runs `helm upgrade --install`, so the release is created when absent and updated when present. Registers the release and every resource it manages as Assets, with the chart and values files as inputs, giving a config-to-cluster lineage graph."
+    description = """
+        Runs `helm upgrade --install`, so the release is created when absent and updated when present. Registers each Kubernetes object the release manages as an Asset, with the chart and values files as inputs, giving a config-to-cluster lineage graph."""
 )
 @Plugin(
     examples = {
@@ -224,17 +223,18 @@ public class Upgrade extends AbstractHelmRelease implements RunnableTask<Upgrade
     public Output run(RunContext runContext) throws Exception {
         String rRelease = runContext.render(this.releaseName).as(String.class)
             .orElseThrow(() -> new IllegalArgumentException("`releaseName` is required."));
-        String rNamespace = runContext.render(this.namespace).as(String.class).orElse("default");
+        var rNamespace = releaseNamespace(runContext, this.namespace);
         DryRunMode rDryRun = runContext.render(this.dryRun).as(DryRunMode.class).orElse(DryRunMode.NONE);
 
+        var kubeConfig = kubeConfigContent(runContext, rNamespace);
         ChartArgs chartArgs = chartArgs(runContext, this.chart, this.values, this.valuesFrom);
 
-        String kubeArgs = kubeArgs(runContext);
+        var kubeArgs = kubeFlags(runContext, kubeConfig);
 
         StringBuilder flags = new StringBuilder();
         flags.append(" --namespace ").append(quote(rNamespace));
         flags.append(kubeArgs);
-        flags.append(chartArgs.flags());
+        flags.append(chartArgs.values());
 
         if (runContext.render(this.install).as(Boolean.class).orElse(true)) {
             flags.append(" --install");
@@ -267,8 +267,7 @@ public class Upgrade extends AbstractHelmRelease implements RunnableTask<Upgrade
         List<String> outputFiles = new ArrayList<>();
 
         commands.add(
-            "helm upgrade " + quote(rRelease) + " " + quote(chartArgs.ref()) + flags
-                + " --output json > " + outputFile(RELEASE_FILE)
+            "helm upgrade %s %s%s --output json > %s".formatted(quote(rRelease), chartArgs.chart(), flags, outputFile(RELEASE_FILE))
         );
         outputFiles.add(RELEASE_FILE);
 
@@ -282,7 +281,7 @@ public class Upgrade extends AbstractHelmRelease implements RunnableTask<Upgrade
             outputFiles.add(MANIFEST_FILE);
         }
 
-        ScriptOutput scriptOutput = execute(runContext, commands, outputFiles);
+        var scriptOutput = execute(runContext, commands, outputFiles, chartArgs.env());
 
         Release release = parseRelease(readOutputFile(runContext, scriptOutput, RELEASE_FILE), RELEASE_FILE);
 
@@ -297,11 +296,12 @@ public class Upgrade extends AbstractHelmRelease implements RunnableTask<Upgrade
             )
             : scriptOutput.getOutputFiles().get(MANIFEST_FILE);
 
-        List<ReleaseResource> resources = ManifestService.parse(
+        var objects = ResourceService.select(
             manifest,
             rNamespace,
             runContext.render(this.resourceKinds).asList(String.class)
         );
+        var resources = ResourceService.outputs(objects, rNamespace);
 
         String releaseName = release.name() != null ? release.name() : rRelease;
         String releaseNamespace = release.namespace() != null ? release.namespace() : rNamespace;
@@ -335,7 +335,7 @@ public class Upgrade extends AbstractHelmRelease implements RunnableTask<Upgrade
                 release.status(),
                 chartArgs.reference(),
                 chartArgs.valuesReferences(),
-                resources,
+                objects,
                 false
             ));
         }

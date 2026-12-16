@@ -10,9 +10,8 @@ import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
 import io.kestra.plugin.helm.models.Release;
 import io.kestra.plugin.helm.models.ReleaseOutput;
-import io.kestra.plugin.helm.models.ReleaseResource;
 import io.kestra.plugin.helm.services.AssetService;
-import io.kestra.plugin.helm.services.ManifestService;
+import io.kestra.plugin.helm.services.ResourceService;
 import io.kestra.plugin.scripts.exec.scripts.models.ScriptOutput;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -29,7 +28,8 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @Schema(
     title = "Read the state of a Helm release",
-    description = "Runs `helm status` and `helm get manifest` to report the current revision, status, and managed resources of a release without changing anything on the cluster. Registers the release and its resources as Assets."
+    description = """
+        Runs `helm status` and `helm get manifest` to report the current revision, status, and managed resources of a release without changing anything on the cluster. Registers each Kubernetes object the release manages as an Asset."""
 )
 @Plugin(
     examples = {
@@ -84,12 +84,12 @@ public class Status extends AbstractHelmRelease implements RunnableTask<Status.O
     public Output run(RunContext runContext) throws Exception {
         String rRelease = runContext.render(this.releaseName).as(String.class)
             .orElseThrow(() -> new IllegalArgumentException("`releaseName` is required."));
-        String rNamespace = runContext.render(this.namespace).as(String.class).orElse("default");
+        var rNamespace = releaseNamespace(runContext, this.namespace);
         Integer rRevision = runContext.render(this.revision).as(Integer.class).orElse(null);
 
         StringBuilder flags = new StringBuilder();
         flags.append(" --namespace ").append(quote(rNamespace));
-        flags.append(kubeArgs(runContext));
+        flags.append(kubeArgs(runContext, rNamespace));
         if (rRevision != null) {
             flags.append(" --revision ").append(rRevision);
         }
@@ -104,11 +104,12 @@ public class Status extends AbstractHelmRelease implements RunnableTask<Status.O
         Release release = parseRelease(readOutputFile(runContext, scriptOutput, RELEASE_FILE), RELEASE_FILE);
         String manifest = readOutputFile(runContext, scriptOutput, MANIFEST_FILE);
 
-        List<ReleaseResource> resources = ManifestService.parse(
+        var objects = ResourceService.select(
             manifest,
             rNamespace,
             runContext.render(this.resourceKinds).asList(String.class)
         );
+        var resources = ResourceService.outputs(objects, rNamespace);
 
         String releaseName = release.name() != null ? release.name() : rRelease;
         String releaseNamespace = release.namespace() != null ? release.namespace() : rNamespace;
@@ -134,7 +135,7 @@ public class Status extends AbstractHelmRelease implements RunnableTask<Status.O
             release.status(),
             null,
             null,
-            resources,
+            objects,
             false
         ));
 
