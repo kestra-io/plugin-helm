@@ -172,7 +172,7 @@ with each part prefixed by its length, for example `helm:4.apps:10.Deployment:3.
 group is part of the id, so an Istio `Gateway` and a Gateway API `Gateway` of the same name stay
 two assets, and the version is not, so an upgrade from `autoscaling/v2beta2` to `autoscaling/v2`
 keeps the id. A cluster-scoped object uses `-` for the namespace
-(`helm:25.rbac.authorization.k8s.io:11.ClusterRole:1.-:6.reader`); the plugin knows 23 built-in
+(`helm:25.rbac.authorization.k8s.io:11.ClusterRole:1.-:6.reader`); the plugin knows 26 built-in
 cluster-scoped kinds. A custom resource whose definition is cluster-scoped, such as cert-manager's
 `ClusterIssuer`, is not one of them: it gets the release namespace in its id, its display name and
 the `resources` output. An id longer than 150 characters is shortened the way Kestra core does it.
