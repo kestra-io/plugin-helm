@@ -90,6 +90,13 @@ chart:
   path: charts/nginx
 ```
 
+### Repository credentials
+
+Pass a repository's user and password through `secret()`, for example
+`repository: "https://{{ secret('CHART_USER') }}:{{ secret('CHART_PASSWORD') }}@charts.example.com"`.
+The task leaves the user and password out of the `chartReference` output and its logs, but Helm's own
+error messages print the repository URL as written, and Kestra masks only what comes from `secret()`.
+
 ### Charts held in Git
 
 There is no `git` block on `chart`. Clone the repository with the Git plugin inside a
