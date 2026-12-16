@@ -14,7 +14,10 @@ import org.junit.jupiter.api.Test;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ReleaseStorageServiceTest {
@@ -62,6 +65,16 @@ class ReleaseStorageServiceTest {
         Secret secret = ReleaseSecrets.withBody("web", "nginx", 1, "deployed", Instant.now(), "bm90IGpzb24=");
 
         assertThrows(IOException.class, () -> ReleaseStorageService.decode(secret));
+    }
+
+    @Test
+    void shouldKeepTheFailingTokenOutOfTheErrorOfABrokenBody() {
+        Secret secret = ReleaseSecrets.withBody("web", "nginx", 1, "deployed", Instant.now(), ReleaseSecrets.encode("{\"name\": SUPERSECRET}", false));
+
+        var thrown = assertThrows(IOException.class, () -> ReleaseStorageService.decode(secret));
+
+        assertThat(thrown.getMessage(), not(containsString("SUPERSECRET")));
+        assertThat(thrown.getCause(), is(nullValue()));
     }
 
     @Test

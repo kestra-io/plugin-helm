@@ -17,6 +17,7 @@ import io.kestra.core.models.tasks.runners.TaskRunner;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.serializers.JacksonMapper;
 import io.kestra.plugin.helm.models.Release;
+import io.kestra.plugin.helm.services.ReleaseStorageService;
 import io.kestra.plugin.helm.shared.ChartSource;
 import io.kestra.plugin.helm.shared.HelmArguments;
 import io.kestra.plugin.helm.shared.KubernetesObject;
@@ -123,15 +124,11 @@ public abstract class AbstractHelm extends AbstractExecScript {
         int start = raw.indexOf('{');
 
         if (start < 0) {
-            // Capped: Helm echoes rendered values on some failures, which can include a secret.
-            String output = raw.strip();
-            throw new IllegalStateException(
-                "Helm returned no JSON in '" + fileName + "'. Output was: "
-                    + (output.length() > 500 ? output.substring(0, 500) + "... (truncated)" : output)
-            );
+            // No excerpt: Helm echoes rendered values on some failures, which can include a secret.
+            throw new IllegalStateException("Helm returned no JSON in '%s'.".formatted(fileName));
         }
 
-        return JSON.readValue(raw.substring(start), Release.class);
+        return ReleaseStorageService.readRelease(raw.substring(start).getBytes(StandardCharsets.UTF_8), fileName);
     }
 
     // Refused before any file or container: the lib reads every object's namespace from it, and helm would act on it first.

@@ -331,7 +331,7 @@ class AssetServiceTest {
             List.of(AssetService.id("%sa:1.0.0".formatted(shared)), AssetService.id("%sb:1.0.0".formatted(shared))),
             List.of(AssetService.id("%sa/values.yaml".formatted(shared)), AssetService.id("%sb/values.yaml".formatted(shared)))
         )) {
-            assertThat(ids.get(0), not(is(ids.get(1))));
+            assertThat(ids.getFirst(), not(is(ids.get(1))));
             ids.forEach(id -> {
                 assertThat(id.length(), is(lessThanOrEqualTo(150)));
                 assertThat(id, matchesPattern("^[a-zA-Z0-9][a-zA-Z0-9._:-]*"));
