@@ -278,14 +278,14 @@ class HelmLifecycleTest {
             .namespace(Property.ofValue(NAMESPACE))
             .chart(ChartSource.builder().path(Property.ofValue("tags")).build())
             .valuesFrom(Property.ofValue(List.of("base.yaml", "it's prod.yaml")))
-            .values(Property.ofValue(Map.of("image", Map.of("tag", "1.4"))))
+            .values(Property.ofValue(Map.of("image", Map.of("tag", "1.10"))))
             .taskRunner(taskRunner())
             .build();
         var runContext = runContextWithTagChart(template);
 
         var rendered = template.run(runContext);
 
-        assertThat(readStored(runContext, rendered.getManifest()), containsString("tag: \"1.4\""));
+        assertThat(readStored(runContext, rendered.getManifest()), containsString("tag: \"1.10\""));
 
         var withoutInline = Template.builder()
             .id(IdUtils.create())

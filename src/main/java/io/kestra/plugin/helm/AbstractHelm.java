@@ -160,7 +160,8 @@ public abstract class AbstractHelm extends AbstractExecScript {
         if (!rValues.isEmpty()) {
             runContext.workingDir().createFile(
                 INLINE_VALUES_FILE,
-                JacksonMapper.ofYaml().writeValueAsBytes(rValues)
+                // JSON, which Helm reads as YAML: every string stays quoted, so a tag "1.10" is not read as the number 1.1.
+                JSON.writeValueAsBytes(rValues)
             );
             valuesFiles.add(INLINE_VALUES_FILE);
         }
