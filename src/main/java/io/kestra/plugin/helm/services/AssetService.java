@@ -104,7 +104,7 @@ public final class AssetService {
         put(metadata, "kubernetesNamespace", resource.namespace());
 
         var asset = Custom.builder()
-            .id(resourceId(resource))
+            .id(id("%s%s".formatted(ID_PREFIX, resource.address())))
             .type(resource.type())
             .displayName(resource.displayName())
             .metadata(metadata)
@@ -134,20 +134,15 @@ public final class AssetService {
         }
     }
 
-    // Core's Asset.normalizeId on 2.1: a hash of the whole id replaces the tail, so long ids that differ past the cut stay distinct.
-    private static String resourceId(KubernetesObject resource) {
-        var id = sanitize("%s%s".formatted(ID_PREFIX, resource.address()));
+    // Core's Asset.normalizeId (kestra Asset.java:292): a hash of the whole id replaces the tail, so long ids that differ past the cut stay distinct.
+    static String id(String raw) {
+        var id = sanitize(raw);
         if (id.length() <= MAX_ID_LENGTH) {
             return id;
         }
 
         var hash = IdUtils.from(id);
         return "%s:%s".formatted(id.substring(0, MAX_ID_LENGTH - hash.length() - 1), hash);
-    }
-
-    static String id(String raw) {
-        var sanitized = sanitize(raw);
-        return sanitized.length() > MAX_ID_LENGTH ? sanitized.substring(0, MAX_ID_LENGTH) : sanitized;
     }
 
     private static String sanitize(String raw) {

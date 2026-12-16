@@ -154,6 +154,7 @@ public abstract class AbstractHelm extends AbstractExecScript {
         var chartArguments = HelmArguments.chart(resolved);
 
         var rValuesFrom = runContext.render(valuesFrom).asList(String.class);
+        HelmArguments.values(rValuesFrom);
         var valuesFiles = new ArrayList<>(rValuesFrom);
 
         var rValues = runContext.render(values).asMap(String.class, Object.class);

@@ -145,7 +145,7 @@ public class Uninstall extends AbstractHelmRelease implements RunnableTask<Unins
         boolean rDryRun = runContext.render(this.dryRun).as(Boolean.class).orElse(false);
         boolean rIgnoreNotFound = runContext.render(this.ignoreNotFound).as(Boolean.class).orElse(false);
 
-        String baseFlags = " --namespace " + quote(rNamespace) + kubeArgs(runContext);
+        String baseFlags = " --namespace " + quote(rNamespace) + kubeArgs(runContext, rNamespace);
 
         StringBuilder uninstallFlags = new StringBuilder(baseFlags);
         if (runContext.render(this.keepHistory).as(Boolean.class).orElse(false)) {

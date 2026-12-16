@@ -324,6 +324,22 @@ class AssetServiceTest {
     }
 
     @Test
+    void twoLongInputReferencesSharingTheirFirst150CharactersStayTwoIds() {
+        var shared = "oci://registry.example.com/%s".formatted("charts/".repeat(25));
+
+        for (var ids : List.of(
+            List.of(AssetService.id("%sa:1.0.0".formatted(shared)), AssetService.id("%sb:1.0.0".formatted(shared))),
+            List.of(AssetService.id("%sa/values.yaml".formatted(shared)), AssetService.id("%sb/values.yaml".formatted(shared)))
+        )) {
+            assertThat(ids.get(0), not(is(ids.get(1))));
+            ids.forEach(id -> {
+                assertThat(id.length(), is(lessThanOrEqualTo(150)));
+                assertThat(id, matchesPattern("^[a-zA-Z0-9][a-zA-Z0-9._:-]*"));
+            });
+        }
+    }
+
+    @Test
     void shouldDegradeQuietlyWhenAssetsAreUnavailable() {
         // OSS returns an emitter that always throws; a deploy must not fail because of it.
         assertDoesNotThrow(() ->

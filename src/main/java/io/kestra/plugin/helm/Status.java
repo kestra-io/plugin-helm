@@ -89,7 +89,7 @@ public class Status extends AbstractHelmRelease implements RunnableTask<Status.O
 
         StringBuilder flags = new StringBuilder();
         flags.append(" --namespace ").append(quote(rNamespace));
-        flags.append(kubeArgs(runContext));
+        flags.append(kubeArgs(runContext, rNamespace));
         if (rRevision != null) {
             flags.append(" --revision ").append(rRevision);
         }

@@ -114,11 +114,16 @@ public abstract class AbstractHelmRelease extends AbstractHelm {
     @PluginProperty(group = "advanced")
     protected Property<AssetFailureBehavior> assetFailureBehavior = Property.ofValue(AssetFailureBehavior.WARN);
 
-    protected String kubeArgs(RunContext runContext) throws Exception {
-        KubeConfigService.ClusterAccess access = clusterAccess(runContext);
+    protected String kubeArgs(RunContext runContext, String rNamespace) throws Exception {
+        return kubeFlags(runContext, kubeConfigContent(runContext, rNamespace));
+    }
 
-        var content = KubeConfigService.kubeconfig(access, runContext.render(this.namespace).as(String.class).orElse(null));
+    // Split from kubeFlags so a task that also writes values can have every refusal fire before either file exists.
+    protected String kubeConfigContent(RunContext runContext, String rNamespace) throws Exception {
+        return KubeConfigService.kubeconfig(clusterAccess(runContext), rNamespace);
+    }
 
+    protected String kubeFlags(RunContext runContext, String content) throws Exception {
         StringBuilder args = new StringBuilder();
 
         if (content != null) {

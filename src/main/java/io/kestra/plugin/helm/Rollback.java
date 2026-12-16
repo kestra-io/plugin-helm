@@ -162,7 +162,7 @@ public class Rollback extends AbstractHelmRelease implements RunnableTask<Rollba
         Integer rRevision = runContext.render(this.revision).as(Integer.class).orElse(null);
         DryRunMode rDryRun = runContext.render(this.dryRun).as(DryRunMode.class).orElse(DryRunMode.NONE);
 
-        String baseFlags = " --namespace " + quote(rNamespace) + kubeArgs(runContext);
+        String baseFlags = " --namespace " + quote(rNamespace) + kubeArgs(runContext, rNamespace);
 
         StringBuilder rollbackFlags = new StringBuilder(baseFlags);
         if (runContext.render(this.cleanupOnFail).as(Boolean.class).orElse(false)) {

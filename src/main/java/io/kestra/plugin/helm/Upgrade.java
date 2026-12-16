@@ -226,9 +226,10 @@ public class Upgrade extends AbstractHelmRelease implements RunnableTask<Upgrade
         var rNamespace = releaseNamespace(runContext, this.namespace);
         DryRunMode rDryRun = runContext.render(this.dryRun).as(DryRunMode.class).orElse(DryRunMode.NONE);
 
+        var kubeConfig = kubeConfigContent(runContext, rNamespace);
         ChartArgs chartArgs = chartArgs(runContext, this.chart, this.values, this.valuesFrom);
 
-        String kubeArgs = kubeArgs(runContext);
+        String kubeArgs = kubeFlags(runContext, kubeConfig);
 
         StringBuilder flags = new StringBuilder();
         flags.append(" --namespace ").append(quote(rNamespace));
