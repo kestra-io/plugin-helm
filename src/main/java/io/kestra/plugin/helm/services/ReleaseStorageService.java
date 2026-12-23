@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.zip.GZIPInputStream;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.fabric8.kubernetes.api.model.HasMetadata;
@@ -109,7 +110,17 @@ public final class ReleaseStorageService {
             }
         }
 
-        return JSON.readValue(body, Release.class);
+        return readRelease(body, "the release Secret");
+    }
+
+    public static Release readRelease(byte[] json, String source) throws IOException {
+        try {
+            return JSON.readValue(json, Release.class);
+        } catch (JsonProcessingException e) {
+            var at = e.getLocation() == null ? "" : " at line %d, column %d".formatted(e.getLocation().getLineNr(), e.getLocation().getColumnNr());
+            // No cause and no parser message: both quote the failing token, which can be a secret.
+            throw new IOException("The release JSON in %s is not valid%s.".formatted(source, at));
+        }
     }
 
     private static boolean startsWithGzipMagic(byte[] body) {

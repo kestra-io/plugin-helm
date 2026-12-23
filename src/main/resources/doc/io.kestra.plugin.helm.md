@@ -2,8 +2,8 @@ Deploy and manage Kubernetes applications from Helm charts.
 
 This plugin wraps the `helm` CLI as orchestrated tasks, so a deployment becomes one step in a
 broader workflow — build an image, run migrations, deploy the chart, smoke-test, notify — rather
-than an opaque shell-out. On the Enterprise Edition each deployed release and the cluster
-resources it manages are also registered as Assets, turning a fire-and-forget `helm upgrade` into
+than an opaque shell-out. On the Enterprise Edition each Kubernetes object a deployed
+release manages is also registered as an Asset, turning a fire-and-forget `helm upgrade` into
 a queryable deployment record.
 
 A `ReleaseTrigger` closes the loop the other way: it watches releases on a cluster and starts a flow
@@ -90,6 +90,13 @@ chart:
   path: charts/nginx
 ```
 
+### Repository credentials
+
+Pass a repository's user and password through `secret()`, for example
+`repository: "https://{{ secret('CHART_USER') }}:{{ secret('CHART_PASSWORD') }}@charts.example.com"`.
+The task leaves the user and password out of the `chartReference` output and its logs, but Helm's own
+error messages print the repository URL as written, and Kestra masks only what comes from `secret()`.
+
 ### Charts held in Git
 
 There is no `git` block on `chart`. Clone the repository with the Git plugin inside a
@@ -156,13 +163,26 @@ diffed against each other.
 
 ## Assets
 
-`Upgrade`, `Rollback`, `Status`, and `Uninstall` register the release and the resources it manages
-as Assets, with the chart and values files as inputs. `Uninstall` soft-deletes them rather than
-leaving them orphaned. `HelmRelease` and `KubernetesResource` aren't typed asset classes yet, so
-these are `io.kestra.core.models.assets.Custom` assets, with their `type` string
-(`io.kestra.plugin.ee.assets.HelmRelease` / `io.kestra.plugin.ee.assets.KubernetesResource`) chosen
-to match the typed classes those would become if `core-ee` adds them later — the type string stays
-identical either way, so nothing in the catalog needs to change on that swap.
+`Upgrade`, `Rollback`, `Status`, and `Uninstall` register each Kubernetes object the release manages
+as an Asset, with the chart and values files as inputs. There is no separate asset for the release
+itself. `Uninstall` soft-deletes the assets rather than leaving them orphaned.
+
+An asset's id is `helm:` followed by the object's address, `helm:<group>:<kind>:<namespace>:<name>`
+with each part prefixed by its length, for example `helm:4.apps:10.Deployment:3.web:3.api`. The
+group is part of the id, so an Istio `Gateway` and a Gateway API `Gateway` of the same name stay
+two assets, and the version is not, so an upgrade from `autoscaling/v2beta2` to `autoscaling/v2`
+keeps the id. A cluster-scoped object uses `-` for the namespace
+(`helm:25.rbac.authorization.k8s.io:11.ClusterRole:1.-:6.reader`); the plugin knows 26 built-in
+cluster-scoped kinds. A custom resource whose definition is cluster-scoped, such as cert-manager's
+`ClusterIssuer`, is not one of them: it gets the release namespace in its id, its display name and
+the `resources` output. An id longer than 150 characters is shortened the way Kestra core does it.
+The asset `type` is the object's `apiVersion` and kind, such as `apps/v1/Deployment`, and the
+display name is `Deployment web/api`. These are `io.kestra.core.models.assets.Custom` assets.
+
+This format replaced the earlier one (a `HelmRelease` asset plus `KubernetesResource` assets keyed by
+cluster). Assets written by an earlier release are not migrated: delete them by hand. The cluster is
+not part of the id, so the same object on two clusters is one asset whose `cluster` metadata is the
+last run's.
 
 **On the Enterprise Edition, add `assets: { enableAuto: true }` to the task**, or nothing is
 registered:
@@ -190,23 +210,17 @@ Set `cluster`, `region`, and `environment` to label them meaningfully — `clust
 API server host, and the other two are not inferred. Use `resourceKinds` to narrow which kinds are
 registered.
 
-**Set `cluster` explicitly when you manage more than one cluster.** The fallback is the API server
-hostname, so two clusters reached through the same load balancer or ingress hostname produce the
-same Asset identity, and a release deployed to each collapses into a single catalog entry. An
-explicit name per cluster keeps them distinct:
+**The cluster is metadata, not part of the id.** The same object (same group, kind, namespace and
+name) on two clusters is one asset, and the metadata of the last run, its `cluster` included, is what
+the catalog shows. An `Uninstall` on any cluster marks that shared asset deleted until the next
+`Upgrade`, `Rollback` or `Status` registers it again. Set `cluster` explicitly so that value is a
+name you chose rather than the API server host:
 
 ```yaml
 - id: deploy_eu
   type: io.kestra.plugin.helm.Upgrade
   cluster: prod-eu
   region: europe-west1
-  environment: production
-  # ...
-
-- id: deploy_us
-  type: io.kestra.plugin.helm.Upgrade
-  cluster: prod-us
-  region: us-east1
   environment: production
   # ...
 ```

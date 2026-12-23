@@ -1,5 +1,7 @@
 package io.kestra.plugin.helm;
 
+import java.io.IOException;
+
 import io.kestra.plugin.helm.models.Release;
 
 import org.junit.jupiter.api.Test;
@@ -7,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -66,14 +69,25 @@ class ReleaseParsingTest {
     }
 
     @Test
-    void shouldFailWithTheRawOutputWhenHelmPrintsNoJsonAtAll() {
+    void shouldFailWithoutTheOutputWhenHelmPrintsNoJsonAtAll() {
         IllegalStateException thrown = assertThrows(
             IllegalStateException.class,
             () -> AbstractHelm.parseRelease("Error: release not found", "release.json")
         );
 
         assertThat(thrown.getMessage(), containsString("release.json"));
-        assertThat(thrown.getMessage(), containsString("release not found"));
+        assertThat(thrown.getMessage(), not(containsString("release not found")));
+    }
+
+    @Test
+    void shouldKeepTheFailingTokenOutOfTheErrorOfBrokenJson() {
+        var thrown = assertThrows(
+            IOException.class,
+            () -> AbstractHelm.parseRelease("{\"name\": SUPERSECRET}", "release.json")
+        );
+
+        assertThat(thrown.getMessage(), not(containsString("SUPERSECRET")));
+        assertThat(thrown.getCause(), is(nullValue()));
     }
 
     @Test
